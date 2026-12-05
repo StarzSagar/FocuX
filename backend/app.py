@@ -20,6 +20,11 @@ def create_app(config_object=Config):
     app.register_blueprint(timer_blueprint)
     app.register_blueprint(checklist_blueprint)
 
+    @app.get("/")
+    def dashboard():
+        """Serve the single-page dashboard from the frontend asset folder."""
+        return app.send_static_file("index.html")
+
     @app.get("/api/health")
     def health():
         """Report that the HTTP server is available."""

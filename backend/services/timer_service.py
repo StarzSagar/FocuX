@@ -1,6 +1,7 @@
 """Business logic for stopwatch session state and time calculations."""
 
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from backend.database.connection import database_connection
 
@@ -147,16 +148,20 @@ def stop(database_path):
     return _transition(database_path, "stop")
 
 
-def status(database_path, now=None):
+def status(database_path, now=None, reporting_timezone="Asia/Kolkata"):
     now = _iso(now or _get_now())
+    try:
+        reporting_zone = ZoneInfo(reporting_timezone)
+    except (TypeError, ValueError, KeyError) as error:
+        raise ValueError(f"Unknown reporting timezone: {reporting_timezone}") from error
     with database_connection(database_path) as db:
         row = db.execute(
             "SELECT * FROM study_sessions WHERE status IN ('active', 'paused')"
         ).fetchone()
         daily = 0
-        local_now = _parse(now).astimezone()
-        day_start = datetime.combine(local_now.date(), datetime.min.time(), local_now.tzinfo).astimezone(timezone.utc)
-        day_end = datetime.combine(local_now.date() + timedelta(days=1), datetime.min.time(), local_now.tzinfo).astimezone(timezone.utc)
+        local_now = _parse(now).astimezone(reporting_zone)
+        day_start = datetime.combine(local_now.date(), datetime.min.time(), reporting_zone).astimezone(timezone.utc)
+        day_end = datetime.combine(local_now.date() + timedelta(days=1), datetime.min.time(), reporting_zone).astimezone(timezone.utc)
         segments = db.execute(
             "SELECT seg.started_at, seg.ended_at FROM study_session_segments AS seg "
             "WHERE seg.ended_at > ? AND seg.ended_at <= ?",

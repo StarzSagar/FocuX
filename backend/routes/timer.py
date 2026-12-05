@@ -59,7 +59,9 @@ def stop():
 
 @timer_blueprint.get("/status")
 def status():
-    return jsonify(success=True, timer=timer_service.status(_database_path()))
+    return jsonify(success=True, timer=timer_service.status(
+        _database_path(), reporting_timezone=current_app.config["REPORTING_TIMEZONE"]
+    ))
 
 
 @timer_blueprint.get("/history")

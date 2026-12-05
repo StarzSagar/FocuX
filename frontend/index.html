@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101318">
+  <meta name="description" content="Focux — a calm space for focused study.">
+  <title>Focux — Focus dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/layout.css">
+  <link rel="stylesheet" href="/css/components.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Focux dashboard home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>focux<span class="brand-period">.</span></span>
+      </a>
+      <div class="topbar-date"><span class="live-dot"></span><time id="today-date">Loading date…</time></div>
+    </header>
+
+    <section class="welcome-row" aria-labelledby="welcome-title">
+      <div>
+        <p class="eyebrow">YOUR STUDY SPACE</p>
+        <h1 id="welcome-title">Make room for <span>focus.</span></h1>
+        <p class="welcome-copy">A little progress, consistently, goes a long way.</p>
+      </div>
+      <div class="today-chip"><span class="chip-spark" aria-hidden="true">✦</span><span id="date-short">Today</span></div>
+    </section>
+
+    <section class="dashboard-grid" aria-label="Focus dashboard">
+      <section class="card timer-card" aria-labelledby="timer-heading">
+        <div class="card-heading timer-heading">
+          <div class="heading-icon timer-icon" aria-hidden="true">◷</div>
+          <div><p class="eyebrow">STAY IN THE FLOW</p><h2 id="timer-heading">Focus timer</h2></div>
+          <span id="timer-status" class="status-pill status-idle"><span class="status-indicator"></span>Ready</span>
+        </div>
+
+        <div class="timer-face" aria-live="off">
+          <div class="timer-ring" aria-hidden="true"><div class="ring-inner"><span class="ring-dot"></span></div></div>
+          <div class="timer-readout-wrap">
+            <p class="readout-label">CURRENT SESSION</p>
+            <p id="focus-time" class="timer-readout">00:00:00</p>
+            <p id="session-caption" class="session-caption">Ready when you are</p>
+          </div>
+        </div>
+
+        <div class="timer-controls" role="group" aria-label="Timer controls">
+          <button class="button button-primary" id="timer-start" type="button"><span aria-hidden="true">▶</span> Start focus</button>
+          <button class="button button-secondary" id="timer-pause" type="button" disabled><span aria-hidden="true">Ⅱ</span> Pause</button>
+          <button class="button button-secondary" id="timer-resume" type="button" disabled><span aria-hidden="true">▶</span> Resume</button>
+          <button class="button button-quiet" id="timer-stop" type="button" disabled><span aria-hidden="true">■</span> Stop</button>
+        </div>
+
+        <div class="stats-row" aria-label="Study statistics">
+          <div class="stat-box"><span class="stat-icon stat-blue" aria-hidden="true">◷</span><div><p class="stat-label">TODAY'S FOCUS</p><p id="daily-time" class="stat-value">0m</p></div></div>
+          <div class="stat-divider" aria-hidden="true"></div>
+          <div class="stat-box"><span class="stat-icon stat-green" aria-hidden="true">✦</span><div><p class="stat-label">SESSION STATE</p><p id="session-state" class="stat-value">Ready</p></div></div>
+        </div>
+      </section>
+
+      <section class="card checklist-card" aria-labelledby="checklist-heading">
+        <div class="card-heading checklist-heading">
+          <div class="heading-icon checklist-icon" aria-hidden="true">☷</div>
+          <div class="checklist-title-wrap"><p class="eyebrow">ONE STEP AT A TIME</p><h2 id="checklist-heading">Today's checklist</h2></div>
+          <span id="task-count" class="count-badge">0</span>
+        </div>
+        <p class="checklist-subtitle">Small wins add up. What matters today?</p>
+
+        <form id="task-form" class="task-form" autocomplete="off">
+          <label class="visually-hidden" for="task-input">Add a checklist task</label>
+          <input id="task-input" name="title" type="text" maxlength="250" placeholder="Add a task to your day…" required>
+          <button class="add-button" type="submit" aria-label="Add task"><span aria-hidden="true">＋</span></button>
+        </form>
+
+        <div id="task-list" class="task-list" aria-live="polite" aria-label="Today's tasks"></div>
+        <div id="checklist-empty" class="empty-state" hidden>
+          <div class="empty-illustration" aria-hidden="true"><span>✓</span></div>
+          <p class="empty-title">A fresh page</p>
+          <p class="empty-copy">Add one small thing you'd like to get done.</p>
+        </div>
+        <div id="checklist-error" class="inline-error" role="alert" hidden></div>
+        <footer class="checklist-footer"><span class="footer-spark" aria-hidden="true">✦</span><span>Make today count, at your own pace.</span></footer>
+      </section>
+    </section>
+    <p id="app-notice" class="app-notice" role="status" aria-live="polite" hidden></p>
+    <footer class="page-footer">BUILT FOR A LITTLE MORE <span>FOCUS</span> <span class="footer-dot">●</span></footer>
+  </main>
+  <script type="module" src="/js/dashboard.js"></script>
+</body>
+</html>

@@ -2,7 +2,10 @@
 
 import tempfile
 import unittest
+import os
+import time
 from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -113,6 +116,91 @@ class TimerApiTests(unittest.TestCase):
         state = self.client.get("/api/timer/status").get_json()["timer"]
         self.assertEqual((state["status"], state["accumulated_seconds"], state["current_focus_seconds"]), ("paused", 5, 5))
         self.assertEqual(self.client.get("/api/timer/history?limit=9999").status_code, 400)
+
+    def test_active_and_paused_sessions_recover_after_app_recreation(self):
+        with patch.object(timer_service, "_get_now", return_value=self.instant(0)):
+            started = self.client.post("/api/timer/start").get_json()["session"]
+        # A newly-created Flask app represents a restarted server, sharing only SQLite.
+        restarted_app = create_app(TestConfig)
+        restarted = restarted_app.test_client()
+        active = restarted.get("/api/timer/status").get_json()["timer"]
+        self.assertEqual((active["status"], active["session_id"]), ("active", started["id"]))
+        with patch.object(timer_service, "_get_now", return_value=self.instant(10)):
+            self.assertEqual(restarted.post("/api/timer/pause").status_code, 200)
+        restarted_app = create_app(TestConfig)
+        paused = restarted_app.test_client().get("/api/timer/status").get_json()["timer"]
+        self.assertEqual((paused["status"], paused["session_id"], paused["current_focus_seconds"]), ("paused", started["id"], 10))
+
+    def test_concurrent_start_pause_and_separate_clients(self):
+        clients = [self.app.test_client() for _ in range(8)]
+        with ThreadPoolExecutor(max_workers=len(clients)) as executor:
+            responses = list(executor.map(lambda client: client.post("/api/timer/start"), clients))
+        self.assertEqual(sum(response.status_code == 201 for response in responses), 1)
+        self.assertEqual(sum(response.status_code == 409 for response in responses), len(clients) - 1)
+
+        pause_clients = [self.app.test_client() for _ in range(8)]
+        with ThreadPoolExecutor(max_workers=len(pause_clients)) as executor:
+            responses = list(executor.map(lambda client: client.post("/api/timer/pause"), pause_clients))
+        self.assertEqual(sum(response.status_code == 200 for response in responses), 1)
+        self.assertEqual(sum(response.status_code == 409 for response in responses), len(pause_clients) - 1)
+        states = [client.get("/api/timer/status").get_json()["timer"] for client in clients]
+        self.assertEqual({(state["status"], state["session_id"]) for state in states}, {("paused", 1)})
+
+    def test_configured_timezone_and_multiple_readers_share_state(self):
+        self.assertEqual(TestConfig.REPORTING_TIMEZONE, "Asia/Kolkata")
+        with patch.object(timer_service, "_get_now", return_value=self.instant(0)):
+            self.client.post("/api/timer/start")
+        readers = [self.app.test_client() for _ in range(6)]
+        with ThreadPoolExecutor(max_workers=len(readers)) as executor:
+            results = list(executor.map(lambda client: client.get("/api/timer/status").get_json()["timer"], readers))
+        self.assertEqual({(result["status"], result["session_id"]) for result in results}, {("active", 1)})
+
+    def test_daily_boundaries_are_explicit_asia_kolkata_independent_of_host_tz(self):
+        # 18:29:00 UTC is 23:59 IST; pause at 18:30:30 UTC crosses IST midnight.
+        start = datetime(2026, 12, 5, 18, 29, tzinfo=timezone.utc)
+        pause = datetime(2026, 12, 5, 18, 30, 30, tzinfo=timezone.utc)
+        with patch.object(timer_service, "_get_now", return_value=start):
+            self.client.post("/api/timer/start")
+        with patch.object(timer_service, "_get_now", return_value=pause):
+            self.client.post("/api/timer/pause")
+
+        original_tz = os.environ.get("TZ")
+        try:
+            for host_tz in ("UTC0", "PST8PDT", "JST-9"):
+                os.environ["TZ"] = host_tz
+                if hasattr(time, "tzset"):
+                    time.tzset()
+                previous_day = timer_service.status(
+                    TestConfig.DATABASE_PATH,
+                    now=pause,
+                    reporting_timezone=TestConfig.REPORTING_TIMEZONE,
+                )
+                # At 00:00:30 IST, only the 30 seconds after midnight belong
+                # to today's local-calendar total.
+                self.assertEqual(previous_day["total_daily_study_seconds"], 30)
+                self.assertEqual(previous_day["status"], "paused")
+        finally:
+            if original_tz is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = original_tz
+            if hasattr(time, "tzset"):
+                time.tzset()
+
+        resume_time = datetime(2026, 12, 5, 18, 31, tzinfo=timezone.utc)
+        with patch.object(timer_service, "_get_now", return_value=resume_time):
+            self.client.post("/api/timer/resume")
+        next_day = datetime(2026, 12, 5, 18, 31, 30, tzinfo=timezone.utc)
+        with patch.object(timer_service, "_get_now", return_value=next_day):
+            self.client.post("/api/timer/pause")
+        next_status = timer_service.status(
+            TestConfig.DATABASE_PATH,
+            now=next_day,
+            reporting_timezone=TestConfig.REPORTING_TIMEZONE,
+        )
+        # 30 seconds from the first segment after local midnight, plus the
+        # resumed 30-second segment on that same Asia/Kolkata date.
+        self.assertEqual(next_status["total_daily_study_seconds"], 60)
 
 
 if __name__ == "__main__":
