@@ -39,7 +39,7 @@ class DatabaseTests(unittest.TestCase):
         initialize_database(self.db)
         initialize_database(self.db)
         with database_connection(self.db) as db:
-            self.assertEqual([r[0] for r in db.execute("SELECT version FROM schema_migrations ORDER BY version")], [1, 2])
+            self.assertEqual([r[0] for r in db.execute("SELECT version FROM schema_migrations ORDER BY version")], [1, 2, 3])
             db.execute("CREATE TABLE cleanup_probe (value INTEGER)")
         with database_connection(self.db) as db:
             db.execute("INSERT INTO cleanup_probe VALUES (1)")
@@ -94,6 +94,8 @@ class DatabaseTests(unittest.TestCase):
         with database_connection(self.db) as db:
             db.execute("INSERT INTO study_sessions(status,started_at,accumulated_seconds,created_at,updated_at) VALUES('active',?,42,?,?)", (timestamp, timestamp, timestamp))
             db.execute("DELETE FROM schema_migrations WHERE version=2")
+            db.execute("DELETE FROM schema_migrations WHERE version=3")
+            db.execute("DROP TABLE study_session_segments")
             db.execute("ALTER TABLE study_sessions DROP COLUMN current_segment_started_at")
             db.execute("DROP INDEX ux_study_sessions_one_open")
             db.execute("CREATE UNIQUE INDEX ux_study_sessions_one_open ON study_sessions(status) WHERE status IN ('active','paused')")
@@ -102,7 +104,7 @@ class DatabaseTests(unittest.TestCase):
         with database_connection(self.db) as db:
             self.assertEqual(tuple(db.execute("SELECT accumulated_seconds,current_segment_started_at FROM study_sessions").fetchone()), (42, None))
             self.assertEqual(db.execute("SELECT count(*) FROM study_sessions").fetchone()[0], 1)
-            self.assertEqual(db.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], 2)
+            self.assertEqual(db.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], 3)
             sql = db.execute("SELECT sql FROM sqlite_master WHERE name='ux_study_sessions_one_open'").fetchone()[0]
             self.assertIn("ON study_sessions((1))", sql)
 
