@@ -41,15 +41,15 @@
 .study-bar.level-low { background: linear-gradient(180deg, #ff858b, #b94255); }
 .study-bar.level-medium { background: linear-gradient(180deg, #ffe08a, #c79431); }
 .study-bar.level-high { background: linear-gradient(180deg, #a5edbd, #4fbb83); }
-.study-bar.level-achievement { background: linear-gradient(180deg, #64d893, #197b4d); box-shadow: 0 0 15px rgba(54,199,119,.18); }
+.study-bar.level-achievement { background: #003b25; box-shadow: 0 0 15px rgba(0,59,37,.32); }
 .study-bar.level-future { border: 1px dashed rgba(160,172,192,.27); background: repeating-linear-gradient(135deg, rgba(140,151,170,.11) 0 5px, rgba(140,151,170,.04) 5px 10px); }
 .study-bar.level-future::before, .study-bar.level-future::after { display: none !important; }
 .study-bar.is-today:not(.level-future) { box-shadow: 0 0 20px rgba(141,180,255,.2); }
 .study-bar.is-today.level-achievement { box-shadow: 0 0 20px rgba(91,229,152,.38), inset 0 0 16px rgba(232,255,239,.18); }
 .study-bar.level-high:not(.level-future)::after { position: absolute; top: -16%; left: 18%; width: 2px; height: 7px; border-radius: 50%; background: rgba(242,255,242,.85); box-shadow: 18px 22px 0 rgba(244,255,247,.7), 36px 9px 0 rgba(244,255,247,.55); content: ""; opacity: .68; animation: sparkle-drift 3.8s ease-in-out infinite alternate; }
 .study-bar.level-high.subtle-achievement::after { animation-duration: 5.4s; opacity: .42; }
-.study-bar.level-achievement.achievement-today:not(.level-future)::before { position: absolute; inset: 8% 7%; z-index: 1; border-radius: 50%; background: repeating-conic-gradient(from 0deg, transparent 0deg 21deg, rgba(13,31,77,.96) 22deg 25deg, rgba(67,151,255,.92) 25.5deg 26.5deg, transparent 27deg 58deg, rgba(19,47,105,.93) 59deg 62deg, transparent 63deg 90deg); -webkit-mask: radial-gradient(ellipse, transparent 0 42%, #000 45% 51%, transparent 54%); mask: radial-gradient(ellipse, transparent 0 42%, #000 45% 51%, transparent 54%); filter: drop-shadow(0 0 3px rgba(48,133,255,.7)); content: ""; transform-origin: center; animation: awakened-orbit 4.8s linear infinite; }
-.study-bar.level-achievement.achievement-today:not(.level-future)::after { position: absolute; inset: 4% 12%; z-index: 2; border-radius: 50%; background: repeating-conic-gradient(from 14deg, transparent 0deg 35deg, rgba(9,24,66,.98) 36deg 39deg, rgba(112,189,255,.96) 39.5deg 40.5deg, transparent 41deg 71deg, rgba(22,51,111,.95) 72deg 75deg, rgba(236,253,255,.95) 76deg 77deg, transparent 78deg 120deg); -webkit-mask: radial-gradient(ellipse, transparent 0 34%, #000 37% 44%, transparent 48%); mask: radial-gradient(ellipse, transparent 0 34%, #000 37% 44%, transparent 48%); filter: drop-shadow(0 0 4px rgba(48,149,255,.8)); content: ""; transform-origin: center; animation: awakened-orbit-reverse 3.2s linear infinite; }
+.study-bar.level-achievement.achievement-today:not(.level-future)::before { position: absolute; inset: 0 7%; z-index: 1; background: repeating-linear-gradient(to bottom, transparent 0 18px, rgba(0,175,255,.78) 19px, #00d9ff 20px, rgba(224,253,255,.98) 21px, #00afff 22px, rgba(0,121,255,.72) 23px, transparent 25px 32px); content: ""; filter: drop-shadow(0 0 3px rgba(0,175,255,.95)) drop-shadow(0 0 6px rgba(0,120,255,.56)); transform: translateY(100%); animation: awakened-rise 2.8s linear infinite; }
+.study-bar.level-achievement.achievement-today:not(.level-future)::after { position: absolute; inset: 0 12%; z-index: 2; background: repeating-linear-gradient(to bottom, transparent 0 25px, rgba(0,153,255,.8) 26px, #00bfff 27px, rgba(218,252,255,.96) 28px, #00d9ff 29px, rgba(0,112,255,.76) 30px, transparent 32px 43px); content: ""; filter: drop-shadow(0 0 3px rgba(0,174,255,.95)) drop-shadow(0 0 7px rgba(0,120,255,.62)); transform: translateY(100%); animation: awakened-rise 3.6s linear -1.8s infinite; }
 .chart-day:hover .study-bar:not(.level-future) { filter: brightness(1.13); }
 .bar-value { position: absolute; bottom: calc(100% + 7px); left: 50%; width: max-content; max-width: 82px; transform: translateX(-50%); color: #c4cbd7; font-size: 9px; font-weight: 600; }
 .chart-label { color: var(--muted); font-size: 10px; font-weight: 600; }
@@ -92,6 +92,7 @@
 .month-day-time { position: relative; z-index: 1; color: #e3eaf3; font-size: 9px; font-weight: 600; }
 .month-day .study-bar { position: absolute; right: 0; bottom: 0; left: 0; width: 100%; border-radius: 0; opacity: .72; }
 .month-day .study-bar::before, .month-day .study-bar::after { display: none; }
+.month-day .study-bar.level-achievement.achievement-today::before, .month-day .study-bar.level-achievement.achievement-today::after { display: block; }
 .month-day .study-bar.subtle-achievement::after { display: block; top: 0; left: 18%; width: 2px; height: 7px; border-radius: 50%; background: rgba(242,255,242,.85); box-shadow: 18px 22px 0 rgba(244,255,247,.7), 36px 9px 0 rgba(244,255,247,.55); content: ""; opacity: .42; animation: sparkle-drift 5.4s ease-in-out infinite alternate; }
 .day-detail { position: relative; margin-top: 17px; padding: 18px 20px; border: 1px solid rgba(141,180,255,.17); border-radius: 16px; background: linear-gradient(130deg, rgba(117,163,250,.07), transparent 55%), var(--surface-raised); }
 .detail-close { position: absolute; top: 12px; right: 13px; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
@@ -112,8 +113,7 @@
 .retry-button { position: relative; z-index: 1; }
 
 @keyframes sparkle-drift { from { transform: translate(0, 0); opacity: .35; } to { transform: translate(4px, -10px); opacity: .8; } }
-@keyframes awakened-orbit { from { transform: rotate(0deg) scaleX(.78); opacity: .74; } 50% { transform: rotate(180deg) scaleX(1); opacity: 1; } to { transform: rotate(360deg) scaleX(.78); opacity: .74; } }
-@keyframes awakened-orbit-reverse { from { transform: rotate(360deg) scaleX(1); opacity: .82; } 50% { transform: rotate(180deg) scaleX(.72); opacity: .58; } to { transform: rotate(0deg) scaleX(1); opacity: .82; } }
+@keyframes awakened-rise { from { transform: translateY(100%); } to { transform: translateY(-100%); } }
 
 @media (max-width: 760px) {
   .stats-intro { margin: 42px 0 22px; }

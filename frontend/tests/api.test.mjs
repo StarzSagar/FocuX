@@ -113,6 +113,7 @@ test("future days are distinct and only a current eight-hour day animates", () =
   assert.equal(today.animation, "achievement-today");
   assert.equal(old.level, "achievement");
   assert.equal(old.animation, "");
+  assert.equal(today.level, "achievement");
   assert.equal(future.future, true);
   assert.equal(future.label, "Upcoming");
   assert.equal(future.level, "future");
@@ -135,6 +136,15 @@ test("animation preview is opt-in markup and reduced motion disables CSS animati
   assert.match(html, /data-preview-seconds="28800"/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /\.preview-reduced \.study-bar::before, \.preview-reduced \.study-bar::after \{ animation: none !important; \}/);
+});
+
+test("8-hour achievement CSS uses upward horizontal strips and no orbital paths", async () => {
+  const css = await readFile(new URL("../css/statistics.css", import.meta.url), "utf8");
+  assert.match(css, /\.study-bar\.level-achievement \{ background: #003b25/);
+  assert.match(css, /\.study-bar\.level-achievement\.achievement-today:not\(\.level-future\)::before[^}]*repeating-linear-gradient\(to bottom/);
+  assert.match(css, /\.study-bar\.level-achievement\.achievement-today:not\(\.level-future\)::after[^}]*animation: awakened-rise/);
+  assert.match(css, /@keyframes awakened-rise \{ from \{ transform: translateY\(100%\); \} to \{ transform: translateY\(-100%\); \} \}/);
+  assert.doesNotMatch(css, /awakened-orbit|repeating-conic-gradient/);
 });
 
 test("range validation, API response shape, history metadata and duration labels", () => {
