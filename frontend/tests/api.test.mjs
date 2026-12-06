@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const source = await readFile(new URL("../js/api.js", import.meta.url), "utf8");
-const { api } = await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
+const { api, statisticsUtils } = await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
 
 test("relative API calls return decoded successful responses", async () => {
   const originalFetch = globalThis.fetch;
@@ -42,4 +42,77 @@ test("HTTP errors and unsuccessful JSON payloads reject with server messages", a
     globalThis.fetch = async () => new Response(JSON.stringify({ success: true }), { status: 503 });
     await assert.rejects(api.timerStatus(), /503/);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test("statistics API helpers call the five real backend paths", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url) => {
+    requests.push(url);
+    return new Response(JSON.stringify({ success: true }), { status: 200 });
+  };
+  try {
+    await api.statisticsToday();
+    await api.statisticsDay("2026-12-05");
+    await api.statisticsWeek("2026-12-05");
+    await api.statisticsMonth(2026, 12);
+    await api.statisticsRange("2026-12-01", "2026-12-31");
+    assert.deepEqual(requests, [
+      "/api/statistics/today",
+      "/api/statistics/day?date=2026-12-05",
+      "/api/statistics/week?date=2026-12-05",
+      "/api/statistics/month?year=2026&month=12",
+      "/api/statistics/range?start_date=2026-12-01&end_date=2026-12-31",
+    ]);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("study level thresholds use exact three, five and eight hour boundaries", () => {
+  assert.equal(statisticsUtils.level(10799), "low");
+  assert.equal(statisticsUtils.level(10800), "medium");
+  assert.equal(statisticsUtils.level(17999), "medium");
+  assert.equal(statisticsUtils.level(18000), "high");
+  assert.equal(statisticsUtils.level(28799), "high");
+  assert.equal(statisticsUtils.level(28800), "achievement");
+});
+
+test("week ordering and previous/current/next week navigation are Monday based", () => {
+  assert.deepEqual(statisticsUtils.weekDates("2026-12-06"), [
+    "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06",
+  ]);
+  assert.equal(statisticsUtils.canNavigateWeek("2026-12-06", "2026-12-06", -1), true);
+  assert.equal(statisticsUtils.canNavigateWeek("2026-12-06", "2026-12-06", 1), false);
+  assert.equal(statisticsUtils.isCurrentWeek("2026-12-06", "2026-12-01"), true);
+  assert.equal(statisticsUtils.shiftDays("2026-11-30", 7), "2026-12-07");
+});
+
+test("monthly grid includes correct weekday offset and calendar day count", () => {
+  assert.deepEqual(statisticsUtils.monthGrid(2026, 12), { leading: 1, days: 31, cells: 35 });
+  assert.deepEqual(statisticsUtils.monthGrid(2024, 2), { leading: 3, days: 29, cells: 35 });
+  assert.deepEqual(statisticsUtils.shiftMonth(2027, 1, -1), { year: 2026, month: 12 });
+  assert.equal(statisticsUtils.canNavigateMonth(2027, 1, "2026-12-05"), false);
+});
+
+test("future days are distinct and only a current eight-hour day animates", () => {
+  const today = statisticsUtils.makeBarModel(28800, "2026-12-05", "2026-12-05", 28800);
+  const old = statisticsUtils.makeBarModel(28800, "2026-12-04", "2026-12-05", 28800);
+  const future = statisticsUtils.makeBarModel(0, "2026-12-06", "2026-12-05", 28800);
+  assert.equal(today.animation, "achievement-today");
+  assert.equal(old.level, "achievement");
+  assert.equal(old.animation, "");
+  assert.equal(future.future, true);
+  assert.equal(future.label, "Upcoming");
+  assert.equal(future.level, "future");
+  assert.equal(statisticsUtils.makeBarModel(0, "2026-12-05", "2026-12-05", 1).height, 5);
+});
+
+test("range validation, API response shape, history metadata and duration labels", () => {
+  assert.equal(statisticsUtils.selectionError("2026-02-30", "2026-03-01"), "Choose a valid start and end date.");
+  assert.equal(statisticsUtils.selectionError("2026-12-02", "2026-12-01"), "Start date must be on or before end date.");
+  assert.equal(statisticsUtils.selectionError("2026-12-01", "2026-12-02"), "");
+  assert.equal(statisticsUtils.responseValid({ success: true, statistics: { daily_breakdown: [{ date: "2026-12-01", total_seconds: 4 }] } }), true);
+  assert.equal(statisticsUtils.responseValid({ success: true, statistics: { daily_breakdown: [{ date: "2026-02-30", total_seconds: 4 }] } }), false);
+  assert.equal(statisticsUtils.responseValid({ success: true, statistics: { daily_breakdown: [] } }, 7), false);
+  assert.equal(statisticsUtils.hasLegacyHistory({ historical_data: { unattributed_legacy_sessions_count: 2 } }), true);
+  assert.equal(statisticsUtils.formatDuration(24120), "6h 42m");
 });

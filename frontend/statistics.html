@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101318">
+  <meta name="description" content="See your Focux study progress over time.">
+  <title>Focux — Statistics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/layout.css">
+  <link rel="stylesheet" href="/css/statistics.css">
+</head>
+<body>
+  <main class="app-shell stats-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Focux dashboard home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>focux<span class="brand-period">.</span></span>
+      </a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a class="site-nav-link" href="/">Dashboard</a>
+        <a class="site-nav-link is-active" href="/statistics.html" aria-current="page">Statistics</a>
+      </nav>
+      <div class="topbar-date"><span class="live-dot"></span><time id="stats-today-date">Today</time></div>
+    </header>
+
+    <section class="stats-intro" aria-labelledby="stats-title">
+      <p class="eyebrow">YOUR PROGRESS, IN PERSPECTIVE</p>
+      <h1 id="stats-title">Every focused minute <span>counts.</span></h1>
+      <p class="welcome-copy">A clear view of the time and effort you’re building, day by day.</p>
+    </section>
+
+    <section class="today-hero card" aria-labelledby="today-heading">
+      <div class="today-orbit" aria-hidden="true"><span>✦</span></div>
+      <div class="today-copy">
+        <p class="eyebrow">TODAY’S STUDY TIME</p>
+        <h2 id="today-heading" class="today-total" data-state="loading" aria-live="polite">Loading today’s progress…</h2>
+        <p id="today-caption" class="today-caption">Your daily progress</p>
+      </div>
+      <button id="today-retry" class="button button-secondary retry-button" type="button" hidden>Try again</button>
+    </section>
+
+    <section class="card period-card week-card" aria-labelledby="week-heading">
+      <div class="period-heading">
+        <div><p class="eyebrow">A STEADY RHYTHM</p><h2 id="week-heading">Your week</h2></div>
+        <div class="period-controls" role="group" aria-label="Week navigation">
+          <button id="week-prev" class="period-arrow" type="button" aria-label="Previous week">‹</button>
+          <button id="week-current" class="button button-secondary current-period" type="button">Current week</button>
+          <button id="week-next" class="period-arrow" type="button" aria-label="Next week">›</button>
+        </div>
+      </div>
+      <p id="week-range" class="period-range" aria-live="polite">Loading week…</p>
+      <div class="period-summary">
+        <div><span class="metric-label">WEEK TOTAL</span><strong id="week-total">—</strong></div>
+        <div><span class="metric-label">DAILY AVERAGE</span><strong id="week-average">—</strong></div>
+      </div>
+      <p class="visual-key"><span class="visual-swatch"></span>Bar height compares each day with this week’s highest study day.</p>
+      <div id="week-state" class="period-state" role="status" hidden></div>
+      <div id="week-chart" class="week-chart" role="group" aria-label="Daily study durations this week" aria-busy="true"></div>
+      <div class="chart-legend" aria-label="Study duration bar colours">
+        <span><i class="swatch swatch-red"></i>Under 3h</span><span><i class="swatch swatch-yellow"></i>3–under 5h</span>
+        <span><i class="swatch swatch-light-green"></i>5–under 8h</span><span><i class="swatch swatch-dark-green"></i>8h or more</span>
+      </div>
+      <div id="week-detail" class="day-detail" hidden></div>
+    </section>
+
+    <section class="card period-card month-card" aria-labelledby="month-heading">
+      <div class="period-heading">
+        <div><p class="eyebrow">THE BIGGER PICTURE</p><h2 id="month-heading">Your month</h2></div>
+        <div class="period-controls" role="group" aria-label="Month navigation">
+          <button id="month-prev" class="period-arrow" type="button" aria-label="Previous month">‹</button>
+          <button id="month-current" class="button button-secondary current-period" type="button">Current month</button>
+          <button id="month-next" class="period-arrow" type="button" aria-label="Next month">›</button>
+        </div>
+      </div>
+      <p id="month-range" class="period-range" aria-live="polite">Loading month…</p>
+      <div class="month-metrics">
+        <div><span class="metric-label">MONTH TOTAL</span><strong id="month-total">—</strong></div>
+        <div><span class="metric-label">DAILY AVERAGE</span><strong id="month-average">—</strong></div>
+        <div><span class="metric-label">BEST STUDY DAY</span><strong id="month-best">—</strong></div>
+        <div><span class="metric-label">COMPLETED SESSIONS</span><strong id="month-sessions">—</strong></div>
+      </div>
+      <p class="visual-key"><span class="visual-swatch"></span>Bar height compares each day with this month’s highest study day.</p>
+      <div id="month-state" class="period-state" role="status" hidden></div>
+      <div class="calendar-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div id="month-chart" class="month-chart" role="group" aria-label="Daily study durations this month" aria-busy="true"></div>
+      <div id="month-detail" class="day-detail" hidden></div>
+    </section>
+
+    <section class="card period-card range-card" aria-labelledby="range-heading">
+      <div class="period-heading range-heading">
+        <div><p class="eyebrow">YOUR CHOSEN WINDOW</p><h2 id="range-heading">Compare any dates</h2></div>
+      </div>
+      <form id="range-form" class="range-form">
+        <label>From <input id="range-start" name="start_date" type="date" required></label>
+        <label>To <input id="range-end" name="end_date" type="date" required></label>
+        <button id="range-submit" class="button button-primary" type="submit">Show range</button>
+      </form>
+      <div id="range-state" class="period-state" role="status" hidden></div>
+      <div id="range-result" class="range-result" hidden>
+        <div class="range-metrics">
+          <div><span class="metric-label">TOTAL</span><strong id="range-total"></strong></div>
+          <div><span class="metric-label">DAILY AVERAGE</span><strong id="range-average"></strong></div>
+          <div><span class="metric-label">COMPLETED SESSIONS</span><strong id="range-sessions"></strong></div>
+          <div><span class="metric-label">LONGEST SESSION</span><strong id="range-longest"></strong></div>
+        </div>
+        <ul id="range-days" class="range-days"></ul>
+      </div>
+    </section>
+
+    <footer class="page-footer">BUILT FOR A LITTLE MORE <span>FOCUS</span> <span class="footer-dot">●</span></footer>
+  </main>
+  <script type="module" src="/js/statistics.js"></script>
+</body>
+</html>

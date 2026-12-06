@@ -5,6 +5,7 @@ from flask import Flask, jsonify
 from backend.config import Config, PROJECT_ROOT
 from backend.database.connection import initialize_database
 from backend.routes.checklist import checklist_blueprint
+from backend.routes.statistics import statistics_blueprint
 from backend.routes.timer import timer_blueprint
 
 
@@ -19,6 +20,7 @@ def create_app(config_object=Config):
     initialize_database(app.config["DATABASE_PATH"])
     app.register_blueprint(timer_blueprint)
     app.register_blueprint(checklist_blueprint)
+    app.register_blueprint(statistics_blueprint)
 
     @app.get("/")
     def dashboard():
