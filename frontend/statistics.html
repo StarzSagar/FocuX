@@ -64,6 +64,16 @@
         <span><i class="swatch swatch-red"></i>Under 3h</span><span><i class="swatch swatch-yellow"></i>3–under 5h</span>
         <span><i class="swatch swatch-light-green"></i>5–under 8h</span><span><i class="swatch swatch-dark-green"></i>8h or more</span>
       </div>
+      <details id="animation-preview" class="animation-preview" hidden>
+        <summary>Animation Preview <span class="preview-badge">DEVELOPMENT ONLY · SAMPLE, NOT REAL DATA</span></summary>
+        <p>Temporary visual samples only. These values never affect your statistics or database.</p>
+        <div class="preview-options" role="group" aria-label="Achievement animation preview">
+          <button type="button" data-preview-seconds="7200">Normal bar · 2h</button>
+          <button type="button" data-preview-seconds="21600">Sparkle · 6h</button>
+          <button type="button" data-preview-seconds="28800">Energy · 8h</button>
+        </div>
+        <div id="preview-stage" class="preview-stage" aria-live="polite" hidden></div>
+      </details>
       <div id="week-detail" class="day-detail" hidden></div>
     </section>
 
