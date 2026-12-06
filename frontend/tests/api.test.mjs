@@ -106,6 +106,33 @@ test("monthly grid includes correct weekday offset and calendar day count", () =
   assert.equal(statisticsUtils.canNavigateMonth(2027, 1, "2026-12-05"), false);
 });
 
+test("heatmap period spans exactly the selected months through current month", () => {
+  for (let count = 1; count <= 12; count += 1) {
+    const range = statisticsUtils.heatmapRange(count, "2024-03-15");
+    const start = statisticsUtils.shiftMonth(2024, 3, 1 - count);
+    assert.equal(range.months, count);
+    assert.equal(range.startDate, `${start.year}-${String(start.month).padStart(2, "0")}-01`);
+    assert.equal(range.endDate, "2024-03-31");
+  }
+  assert.deepEqual(statisticsUtils.heatmapRange(1, "2024-02-15"), { months: 1, startDate: "2024-02-01", endDate: "2024-02-29" });
+  assert.deepEqual(statisticsUtils.heatmapRange(3, "2024-03-15"), { months: 3, startDate: "2024-01-01", endDate: "2024-03-31" });
+  assert.equal(statisticsUtils.heatmapDates("2024-01-01", "2024-03-31").length, 91);
+});
+
+test("heatmap weeks are Monday first and heat intensities meet exact hour boundaries", () => {
+  assert.deepEqual(statisticsUtils.heatmapWeeks("2024-02-01", "2024-02-04"), [
+    ["2024-01-29", "2024-01-30", "2024-01-31", "2024-02-01", "2024-02-02", "2024-02-03", "2024-02-04"],
+  ]);
+  assert.deepEqual(statisticsUtils.heatmapMonthLabels("2024-01-01", "2024-03-31").filter(Boolean), ["2024-01", "2024-02", "2024-03"]);
+  assert.deepEqual(statisticsUtils.heatmapDates("2024-02-27", "2024-03-01"), ["2024-02-27", "2024-02-28", "2024-02-29", "2024-03-01"]);
+  for (const [hours, level] of [[0, 0], [1, 1], [2, 2], [3, 2], [4, 3], [6, 3], [7, 4], [9, 4], [10, 5], [12, 5], [13, 6]]) {
+    assert.equal(statisticsUtils.heatLevel(hours * 3600), level, `${hours} hours`);
+  }
+  assert.ok(statisticsUtils.heatShade(2 * 3600).shade < statisticsUtils.heatShade(3 * 3600).shade);
+  assert.ok(statisticsUtils.heatShade(7 * 3600).shade < statisticsUtils.heatShade(9 * 3600).shade);
+  assert.equal(statisticsUtils.monthGrid(2024, 2).days, 29);
+});
+
 test("future days are distinct and only a current eight-hour day animates", () => {
   const today = statisticsUtils.makeBarModel(28800, "2026-12-05", "2026-12-05", 28800);
   const old = statisticsUtils.makeBarModel(28800, "2026-12-04", "2026-12-05", 28800);
@@ -130,10 +157,17 @@ test("animation preview samples map to existing bar states without API data", ()
 test("animation preview is opt-in markup and reduced motion disables CSS animation", async () => {
   const html = await readFile(new URL("../statistics.html", import.meta.url), "utf8");
   const css = await readFile(new URL("../css/statistics.css", import.meta.url), "utf8");
+  const statistics = await readFile(new URL("../js/statistics.js", import.meta.url), "utf8");
   assert.match(html, /id="animation-preview"[^>]*hidden/);
   assert.match(html, /data-preview-seconds="7200"/);
   assert.match(html, /data-preview-seconds="21600"/);
   assert.match(html, /data-preview-seconds="28800"/);
+  assert.match(html, /id="heatmap-preview"[^>]*hidden/);
+  assert.match(html, /id="heatmap-months"/);
+  assert.match(html, /data-heat-level="6"/);
+  assert.match(html, /id="heatmap-chart"/);
+  assert.match(statistics, /config\.development === true/);
+  assert.match(statistics, /SAMPLE \/ DEMO/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /\.preview-reduced \.study-bar::before, \.preview-reduced \.study-bar::after \{ animation: none !important; \}/);
 });

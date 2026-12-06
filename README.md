@@ -81,7 +81,9 @@ The legacy count is the number of segment-free sessions whose `started_at` falls
 
 ## Statistics page
 
-Open `http://127.0.0.1:5000/statistics.html` while the Flask server is running, or select **Statistics** in the shared navigation. The page shows today's total, Monday-to-Sunday weekly bars, a navigable monthly calendar, selectable day details, and custom inclusive date-range totals. The bars use the API's actual seconds and distinguish upcoming days from elapsed zero-study days. Their duration colour bands are `<3h`, `3–<5h`, `5–<8h`, and `8h+`; the restrained 8-hour energy animation is only eligible on today's weekly/monthly bar, and reduced-motion preferences disable animations.
+Open `http://127.0.0.1:5000/statistics.html` while the Flask server is running, or select **Statistics** in the shared navigation. The page shows today's total, Monday-to-Sunday weekly bars, a navigable monthly calendar, selectable day details, and custom inclusive date-range totals. Its contribution heatmap defaults to three inclusive calendar months ending in the current Asia/Kolkata reporting month; choose 1–12 months to change the window. Each weekday-aligned square represents one actual backend reporting date; future dates are patterned separately from completed zero-study dates. Green/cyan intensity maps respectively to 0, 1, 2–3, 4–6, 7–9, 10–12 and >12 hours. Hover or select a date for its exact duration and completed-session count. The heatmap uses one `/api/statistics/range` request per selection, and selecting a day uses `/api/statistics/day` for detail.
+
+When Flask debug mode is enabled (`FOCUX_DEBUG=true`), a **Heatmap Preview** appears with temporary sample intensities and a sample month. It is frontend-only, labelled SAMPLE / DEMO, and never sends sample values to statistics APIs or writes them to SQLite. With debug disabled or if the config request fails, it remains hidden. Existing bar colour bands are `<3h`, `3–<5h`, `5–<8h`, and `8h+`; the restrained 8-hour energy animation remains eligible only on today's weekly/monthly bar, and reduced-motion preferences disable animations.
 
 ## Frontend checks
 

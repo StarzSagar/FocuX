@@ -10,6 +10,7 @@ const elements = {
   rangeForm: $("#range-form"), rangeStart: $("#range-start"), rangeEnd: $("#range-end"), rangeSubmit: $("#range-submit"), rangeState: $("#range-state"),
   rangeResult: $("#range-result"), rangeTotal: $("#range-total"), rangeAverage: $("#range-average"), rangeSessions: $("#range-sessions"), rangeLongest: $("#range-longest"), rangeDays: $("#range-days"),
   preview: $("#animation-preview"), previewStage: $("#preview-stage"),
+  heatmapMonths: $("#heatmap-months"), heatmapRange: $("#heatmap-range"), heatmapChart: $("#heatmap-chart"), heatmapState: $("#heatmap-state"), heatmapDetail: $("#heatmap-detail"), heatmapPreview: $("#heatmap-preview"), heatmapPreviewGrid: $("#heatmap-preview-grid"),
 };
 
 let todayDate = utils.dateInTimezone(new Date(), "Asia/Kolkata");
@@ -18,11 +19,13 @@ let monthYear = Number(todayDate.slice(0, 4));
 let monthNumber = Number(todayDate.slice(5, 7));
 let weekRequest = 0;
 let monthRequest = 0;
+let heatmapRequest = 0;
 let todayRequest = 0;
 let dayRequest = 0;
 let rangeRequest = 0;
 let weekData = null;
 let monthData = null;
+let heatmapData = null;
 let selectedWeekDate = "";
 let selectedMonthDate = "";
 let lastRange = null;
@@ -212,9 +215,10 @@ async function enableAnimationPreviewIfDevelopment() {
 }
 
 function updateMonthControls() {
-  const current = dateInTimezone(new Date(), "Asia/Kolkata").slice(0, 7);
+  const current = utils.dateInTimezone(new Date(), "Asia/Kolkata").slice(0, 7);
   const selected = `${monthYear}-${String(monthNumber).padStart(2, "0")}`;
   elements.monthNext.disabled = selected >= current;
+  elements.monthCurrent.disabled = selected === current;
   elements.monthPrev.disabled = false;
 }
 
@@ -226,16 +230,17 @@ function setMonthLoading() {
 async function loadMonth(year, month) {
   monthYear = year;
   monthNumber = month;
-  updateMonthControls();
   const requestId = ++monthRequest;
   setMonthLoading();
   try {
+    updateMonthControls();
     const response = await api.statisticsMonth(year, month);
     const dayCount = utils.monthDays(year, month);
     const data = validateEnvelope(response, dayCount);
     if (requestId !== monthRequest) return;
     renderMonth(data);
     monthData = data;
+    elements.monthChart.setAttribute("aria-busy", "false");
     setState(elements.monthState);
   } catch (error) {
     if (requestId !== monthRequest) return;
@@ -245,6 +250,172 @@ async function loadMonth(year, month) {
     elements.monthRange.textContent = "Month unavailable";
     [elements.monthTotal, elements.monthAverage, elements.monthBest, elements.monthSessions].forEach((item) => { item.textContent = "—"; });
     setState(elements.monthState, utils.errorMessage(error), "error", () => loadMonth(monthYear, monthNumber));
+  } finally {
+    if (requestId === monthRequest) elements.monthChart.setAttribute("aria-busy", "false");
+  }
+}
+
+function renderHeatmap(data, startDate, endDate) {
+  const today = utils.dateInTimezone(new Date(), data.timezone || "Asia/Kolkata");
+  const totals = new Map(data.daily_breakdown.map((day) => [day.date, day]));
+  if (totals.size !== utils.heatmapDates(startDate, endDate).length) throw new Error("The server returned duplicate or incomplete dates.");
+  const weeks = utils.heatmapWeeks(startDate, endDate);
+  const monthLabels = utils.heatmapMonthLabels(startDate, endDate);
+  elements.heatmapChart.replaceChildren();
+  elements.heatmapChart.style.setProperty("--heatmap-weeks", String(weeks.length));
+  for (const [weekday, label] of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].entries()) {
+    const row = document.createElement("span");
+    row.className = "heatmap-weekday";
+    row.textContent = weekday % 2 === 0 ? label : "";
+    row.style.gridColumn = "1";
+    row.style.gridRow = String(weekday + 2);
+    row.setAttribute("aria-hidden", "true");
+    elements.heatmapChart.append(row);
+  }
+  weeks.forEach((week, weekIndex) => {
+    const label = document.createElement("span");
+    label.className = "heatmap-month-label";
+    label.textContent = monthLabels[weekIndex] ? utils.monthTitle(Number(monthLabels[weekIndex].slice(0, 4)), Number(monthLabels[weekIndex].slice(5, 7))) : "";
+    label.style.gridColumn = String(weekIndex + 2);
+    label.setAttribute("aria-hidden", "true");
+    elements.heatmapChart.append(label);
+  });
+  weeks.forEach((week, weekIndex) => week.forEach((date, weekday) => {
+    const inRange = date >= startDate && date <= endDate;
+    if (!inRange) {
+      const blank = document.createElement("span");
+      blank.className = "heatmap-cell heatmap-outside";
+      blank.style.gridColumn = String(weekIndex + 2);
+      blank.style.gridRow = String(weekday + 2);
+      blank.setAttribute("aria-hidden", "true");
+      elements.heatmapChart.append(blank);
+      return;
+    }
+    const day = totals.get(date);
+    if (!day) throw new Error(`The server omitted ${date} from the date range.`);
+    const future = date > today;
+    const button = document.createElement("button");
+    button.type = "button";
+    const intensity = utils.heatShade(day.total_seconds);
+    button.className = `heatmap-cell heat-level-${future ? "future" : intensity.level}${selectedMonthDate === date ? " is-selected" : ""}`;
+    if (!future && intensity.level > 0 && intensity.level < 6) button.style.setProperty("--heat-shade", String(intensity.shade));
+    button.disabled = future;
+    button.style.gridColumn = String(weekIndex + 2);
+    button.style.gridRow = String(weekday + 2);
+    button.dataset.date = date;
+    const hoursText = future ? "upcoming" : utils.formatDuration(day.total_seconds);
+    const sessions = Number.isFinite(day.completed_session_count) ? `, ${day.completed_session_count} completed sessions` : "";
+    button.setAttribute("aria-label", `${formatLongDate(date)}: ${hoursText}${future ? "" : sessions}`);
+    button.title = `${formatLongDate(date)} · ${hoursText}`;
+    button.addEventListener("click", () => selectHeatmapDay(date, day));
+    button.addEventListener("mouseenter", () => {
+      showHeatmapDay(date, day);
+    });
+    button.addEventListener("focus", () => showHeatmapDay(date, day));
+    elements.heatmapChart.append(button);
+  }));
+  elements.heatmapChart.setAttribute("aria-busy", "false");
+  elements.heatmapRange.textContent = `${formatShortDate(startDate, { day: "numeric", month: "long", year: "numeric" })} – ${formatShortDate(endDate, { day: "numeric", month: "long", year: "numeric" })}`;
+  elements.heatmapRange.dataset.currentMonth = endDate.slice(0, 7);
+}
+
+async function loadHeatmap() {
+  const id = ++heatmapRequest;
+  const currentDate = utils.dateInTimezone(new Date(), "Asia/Kolkata");
+  const { startDate, endDate } = utils.heatmapRange(Number(elements.heatmapMonths.value), currentDate);
+  elements.heatmapChart.setAttribute("aria-busy", "true");
+  setState(elements.heatmapState, "Loading study contributions…");
+  try {
+    const response = await api.statisticsRange(startDate, endDate);
+    const data = validateEnvelope(response);
+    if (data.start_date !== startDate || data.end_date !== endDate) throw new Error("The server returned a different date range. Please retry.");
+    if (data.daily_breakdown.length !== (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000 + 1) {
+      throw new Error("The server returned an incomplete date range. Please retry.");
+    }
+    if (id !== heatmapRequest) return;
+    renderHeatmap(data, startDate, endDate);
+    heatmapData = data;
+    setState(elements.heatmapState);
+  } catch (error) {
+    if (id !== heatmapRequest) return;
+    heatmapData = null;
+    elements.heatmapChart.replaceChildren();
+    elements.heatmapChart.setAttribute("aria-busy", "false");
+    elements.heatmapRange.textContent = "Study contributions unavailable";
+    delete elements.heatmapRange.dataset.currentMonth;
+    setState(elements.heatmapState, utils.errorMessage(error), "error", () => loadHeatmap());
+  } finally {
+    if (id === heatmapRequest) elements.heatmapChart.setAttribute("aria-busy", "false");
+  }
+}
+
+function showHeatmapDay(date, data) {
+  elements.heatmapDetail.hidden = false;
+  elements.heatmapDetail.replaceChildren();
+  const title = document.createElement("h3");
+  title.textContent = formatLongDate(date);
+  const copy = document.createElement("p");
+  const seconds = data.total_seconds;
+  const sessionText = Number.isFinite(data.completed_session_count) ? ` · ${data.completed_session_count} completed sessions` : "";
+  copy.textContent = `${utils.formatDuration(seconds)} (${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m)${sessionText}`;
+  elements.heatmapDetail.append(title, copy);
+}
+
+async function selectHeatmapDay(date, day) {
+  selectedMonthDate = date;
+  showHeatmapDay(date, day);
+  if (heatmapData) renderHeatmap(heatmapData, heatmapData.start_date, heatmapData.end_date);
+  const requestId = ++dayRequest;
+  try {
+    const response = await api.statisticsDay(date);
+    if (requestId !== dayRequest) return;
+    const details = response?.statistics;
+    if (!response?.success || !details || !Number.isFinite(details.total_seconds)) throw new Error("The server returned incomplete day details.");
+    showHeatmapDay(date, details);
+  } catch (error) {
+    if (requestId === dayRequest) {
+      const message = document.createElement("p");
+      message.textContent = `Session count unavailable: ${utils.errorMessage(error)}`;
+      elements.heatmapDetail.append(message);
+    }
+  }
+}
+
+function renderHeatmapPreview(level) {
+  const hours = [0, 1, 2, 4, 7, 10, 13];
+  const grid = elements.heatmapPreviewGrid;
+  grid.replaceChildren();
+  grid.classList.remove("heatmap-demo-month");
+  hours.forEach((value, index) => {
+    const cell = document.createElement("span");
+    const intensity = utils.heatShade(value * 3600);
+    cell.className = `heatmap-cell heat-level-${intensity.level}${index === level ? " is-selected" : ""}`;
+    if (intensity.level > 0 && intensity.level < 6) cell.style.setProperty("--heat-shade", String(intensity.shade));
+    cell.title = `${value}+ hours · SAMPLE / DEMO`;
+    cell.setAttribute("aria-label", `${value}+ hours sample contribution`);
+    grid.append(cell);
+  });
+  elements.heatmapPreview.dataset.previewLevel = String(level);
+  elements.heatmapPreview.setAttribute("aria-label", "SAMPLE / DEMO heatmap level preview");
+}
+
+function renderHeatmapMonthPreview() {
+  const today = utils.dateInTimezone(new Date(), "Asia/Kolkata");
+  const year = Number(today.slice(0, 4)), month = Number(today.slice(5, 7));
+  const { leading, days, cells } = utils.monthGrid(year, month);
+  const values = [0, 1, 2.5, 4, 6, 7, 9, 10, 12, 13];
+  elements.heatmapPreviewGrid.replaceChildren();
+  elements.heatmapPreviewGrid.classList.add("heatmap-demo-month");
+  for (let index = 0; index < cells; index += 1) {
+    const number = index - leading + 1;
+    const date = number >= 1 && number <= days ? `${year}-${String(month).padStart(2, "0")}-${String(number).padStart(2, "0")}` : "";
+    const hours = date ? values[(number - 1) % values.length] : null;
+    const cell = document.createElement("span");
+    const intensity = date ? utils.heatShade(hours * 3600) : null;
+    cell.className = `heatmap-cell${date ? ` heat-level-${intensity.level}` : " heatmap-outside"}`;
+    if (intensity?.level > 0 && intensity.level < 6) cell.style.setProperty("--heat-shade", String(intensity.shade));
+    cell.title = date ? `${date}: ${hours}h · SAMPLE / DEMO` : "";
+    elements.heatmapPreviewGrid.append(cell);
   }
 }
 
@@ -459,8 +630,10 @@ function navigateMonth(offset) {
 
 function refreshCurrentDate() {
   const nextToday = currentWeekDate();
+  const dateChanged = nextToday !== todayDate;
+  const heatmapMonth = elements.heatmapRange.dataset.currentMonth;
   elements.todayDate.textContent = formatLongDate(nextToday);
-  if (nextToday !== todayDate) {
+  if (dateChanged) {
     todayDate = nextToday;
     weekDate = todayDate;
     monthYear = Number(todayDate.slice(0, 4));
@@ -468,11 +641,13 @@ function refreshCurrentDate() {
     loadToday();
     loadWeek(weekDate);
     loadMonth(monthYear, monthNumber);
-  } else {
-    loadToday();
-    if (utils.isCurrentWeek(weekDate, todayDate)) loadWeek(weekDate);
-    if (utils.isCurrentMonth(monthYear, monthNumber, todayDate)) loadMonth(monthYear, monthNumber);
+    loadHeatmap();
+    return;
   }
+  loadToday();
+  if (utils.isCurrentWeek(weekDate, todayDate)) loadWeek(weekDate);
+  if (utils.isCurrentMonth(monthYear, monthNumber, todayDate)) loadMonth(monthYear, monthNumber);
+  if (!heatmapMonth) loadHeatmap();
 }
 
 elements.todayRetry.addEventListener("click", loadToday);
@@ -485,8 +660,16 @@ elements.monthCurrent.addEventListener("click", () => {
   const current = currentWeekDate();
   loadMonth(Number(current.slice(0, 4)), Number(current.slice(5, 7)));
 });
+elements.heatmapMonths.addEventListener("change", loadHeatmap);
+elements.heatmapPreview.querySelectorAll("[data-heat-level]").forEach((button) => {
+  button.addEventListener("click", () => renderHeatmapPreview(Number(button.dataset.heatLevel)));
+});
+elements.heatmapPreview.querySelector("[data-heat-month-demo]").addEventListener("click", renderHeatmapMonthPreview);
 elements.rangeForm.addEventListener("submit", submitRange);
 enableAnimationPreviewIfDevelopment();
+api.clientConfig().then((config) => {
+  if (config.success && config.development === true) elements.heatmapPreview.hidden = false;
+}).catch(() => { /* Keep preview hidden when debug configuration is unavailable. */ });
 window.addEventListener("focus", refreshCurrentDate);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshCurrentDate(); });
 
@@ -494,3 +677,4 @@ elements.todayDate.textContent = formatLongDate(todayDate);
 loadToday();
 loadWeek(weekDate);
 loadMonth(monthYear, monthNumber);
+loadHeatmap();

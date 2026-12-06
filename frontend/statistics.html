@@ -98,6 +98,30 @@
       <div class="calendar-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       <div id="month-chart" class="month-chart" role="group" aria-label="Daily study durations this month" aria-busy="true"></div>
       <div id="month-detail" class="day-detail" hidden></div>
+      <div class="heatmap-heading">
+        <h3>Study contributions</h3>
+        <label for="heatmap-months">History</label>
+        <select id="heatmap-months" aria-label="Contribution history in months">
+          <option value="1">1 month</option><option value="2">2 months</option><option value="3" selected>3 months</option><option value="4">4 months</option><option value="5">5 months</option><option value="6">6 months</option><option value="7">7 months</option><option value="8">8 months</option><option value="9">9 months</option><option value="10">10 months</option><option value="11">11 months</option><option value="12">12 months</option>
+        </select>
+      </div>
+      <p id="heatmap-range" class="period-range" aria-live="polite">Loading contribution history…</p>
+      <div id="heatmap-state" class="period-state" role="status" hidden></div>
+      <div class="heatmap-scroll" tabindex="0" aria-label="Scrollable study contribution calendar">
+        <div id="heatmap-chart" class="heatmap-chart" role="grid" aria-label="Study contributions by day" aria-busy="true"></div>
+      </div>
+      <div class="heatmap-legend" aria-label="Contribution intensity legend">
+        <span>Less</span><i class="heat-level-0"></i><i class="heat-level-1"></i><i class="heat-level-2"></i><i class="heat-level-3"></i><i class="heat-level-4"></i><i class="heat-level-5"></i><i class="heat-level-6"></i><span>More</span>
+      </div>
+      <div id="heatmap-detail" class="heatmap-detail" role="status" aria-live="polite" hidden></div>
+      <details id="heatmap-preview" class="animation-preview heatmap-preview" hidden>
+        <summary>Heatmap Preview <span class="preview-badge">DEVELOPMENT ONLY · SAMPLE / DEMO</span></summary>
+        <p>Temporary frontend-only samples. This data is never sent to the statistics API or written to SQLite.</p>
+        <div class="preview-options" role="group" aria-label="Heatmap intensity sample">
+          <button type="button" data-heat-level="0">0h</button><button type="button" data-heat-level="1">1h</button><button type="button" data-heat-level="2">2–3h</button><button type="button" data-heat-level="3">4–6h</button><button type="button" data-heat-level="4">7–9h</button><button type="button" data-heat-level="5">10–12h</button><button type="button" data-heat-level="6">&gt;12h</button><button type="button" data-heat-month-demo>Sample month</button>
+        </div>
+        <div id="heatmap-preview-grid" class="heatmap-preview-grid" aria-label="Sample heatmap levels"></div>
+      </details>
     </section>
 
     <section class="card period-card range-card" aria-labelledby="range-heading">

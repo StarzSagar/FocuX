@@ -98,6 +98,70 @@ export const statisticsUtils = {
     const days = this.monthDays(year, month);
     return { leading, days, cells: Math.ceil((leading + days) / 7) * 7 };
   },
+  heatmapRange(monthCount, currentDate) {
+    const count = Math.min(12, Math.max(1, Math.trunc(Number(monthCount) || 1)));
+    const year = Number(currentDate.slice(0, 4));
+    const month = Number(currentDate.slice(5, 7));
+    const start = this.shiftMonth(year, month, 1 - count);
+    return {
+      months: count,
+      startDate: `${start.year}-${String(start.month).padStart(2, "0")}-01`,
+      endDate: `${year}-${String(month).padStart(2, "0")}-${this.monthDays(year, month)}`,
+    };
+  },
+  heatLevel(seconds) {
+    const hours = Math.max(0, Number(seconds) || 0) / 3600;
+    if (hours === 0) return 0;
+    if (hours <= 1) return 1;
+    if (hours <= 3) return 2;
+    if (hours <= 6) return 3;
+    if (hours <= 9) return 4;
+    if (hours <= 12) return 5;
+    return 6;
+  },
+  heatShade(seconds) {
+    const hours = Math.max(0, Number(seconds) || 0) / 3600;
+    const level = this.heatLevel(seconds);
+    if (level === 0 || level === 6) return { level, shade: 0 };
+    const fraction = level === 1 ? hours : level === 2 ? (hours - 1) / 2 : level === 3 ? (hours - 3) / 3
+      : level === 4 ? (hours - 6) / 3 : (hours - 9) / 3;
+    return { level, shade: Math.max(0, Math.min(1, fraction)) };
+  },
+  heatmapWeeks(startDate, endDate) {
+    const start = new Date(`${startDate}T00:00:00Z`);
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+    const end = new Date(`${endDate}T00:00:00Z`);
+    const weeks = [];
+    for (let cursor = new Date(start); cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 7)) {
+      weeks.push(Array.from({ length: 7 }, (_, index) => {
+        const day = new Date(cursor);
+        day.setUTCDate(day.getUTCDate() + index);
+        return day.toISOString().slice(0, 10);
+      }));
+    }
+    return weeks;
+  },
+  heatmapMonthLabels(startDate, endDate) {
+    const weeks = this.heatmapWeeks(startDate, endDate);
+    const seenMonths = new Set();
+    return weeks.map((week, index) => {
+      const current = week.find((date) => date >= startDate && date <= endDate);
+      const month = current?.slice(0, 7);
+      const monthStarts = week.filter((date) => date >= startDate && date <= endDate && date.slice(-2) === "01");
+      const monthStartLabel = monthStarts[0]?.slice(0, 7);
+      const label = monthStartLabel && !seenMonths.has(monthStartLabel)
+        ? monthStartLabel : month && !seenMonths.has(month) ? month : "";
+      if (label) seenMonths.add(label);
+      return label;
+    });
+  },
+  heatmapDates(startDate, endDate) {
+    const dates = [];
+    for (let cursor = new Date(`${startDate}T00:00:00Z`), end = new Date(`${endDate}T00:00:00Z`); cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+      dates.push(cursor.toISOString().slice(0, 10));
+    }
+    return dates;
+  },
   canNavigateMonth(year, month, currentDate) {
     return year * 12 + month <= Number(currentDate.slice(0, 4)) * 12 + Number(currentDate.slice(5, 7));
   },

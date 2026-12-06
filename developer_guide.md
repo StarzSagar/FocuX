@@ -301,7 +301,7 @@ Indexes: `ix_study_session_segments_session(session_id,started_at)` and `ix_stud
 #### `frontend/statistics.html`
 
 - Separate statistics document with the same navigation and theme tokens.
-- Contains today’s large total; weekly chart/navigation/details; monthly metrics/calendar/details; custom date form/result; hidden development preview element.
+- Contains today’s large total; weekly chart/navigation/details; monthly metrics/calendar/details; 1–12 month contribution heatmap with a hidden development-only sample preview; custom date form/result; hidden animation preview element.
 - Loads shared tokens/layout and `statistics.css`; loads `statistics.js` as module.
 - Its IDs are queried by `statistics.js`; missing/renamed IDs will make rendering fail.
 
@@ -309,7 +309,7 @@ Indexes: `ix_study_session_segments_session(session_id,started_at)` and `ix_stud
 
 - `request(path, options)` uses relative same-origin `fetch`, JSON encodes bodies when present, parses JSON, and throws readable errors for network, non-JSON, malformed JSON or unsuccessful HTTP/API responses.
 - `api` groups timer, checklist and five statistics endpoint wrappers; `clientConfig()` reads only `/api/client-config` for the development preview gate.
-- `statisticsUtils` contains pure frontend helpers for formatting seconds, exact color-band levels (10,800; 18,000; 28,800), Monday week calculations, date/month navigation, month calendar sizes, date validation, response-shape validation, animation eligibility and display dates.
+- `statisticsUtils` contains pure frontend helpers for formatting seconds, existing bar thresholds, Monday week calculations, date/month navigation, month calendar sizes, contribution heatmap period/date/week calculations and intensity bands, date validation, response-shape validation, animation eligibility and display dates.
 - **Used by:** `timer.js`, `checklist.js`, `statistics.js` and Node API/helper tests.
 - **Change risk:** wrong URLs/parameters break UI integration across pages; preserve same-origin relative URLs and do not reimplement backend duration calculations here.
 
@@ -337,9 +337,11 @@ Indexes: `ix_study_session_segments_session(session_id,started_at)` and `ix_stud
 
 #### `frontend/js/statistics.js`
 
-- Page controller for five statistics APIs. `loadToday`, `loadWeek`, `loadMonth`, `selectDay`, `submitRange` fetch data; render functions build DOM nodes/text safely. Request sequence numbers prevent stale period responses from replacing newer selections.
+- Page controller for statistics APIs. `loadToday`, `loadWeek`, `loadMonth`, `loadHeatmap`, `selectDay`, and `submitRange` fetch data; render functions build DOM nodes/text safely. Request sequence numbers prevent stale period responses from replacing newer selections. `loadMonth` uses `utils.dateInTimezone` when updating controls; keep all calls inside the try/catch so a rendering/preflight exception produces the retry state instead of leaving loading active.
+- `loadHeatmap` uses a single inclusive `GET /api/statistics/range` request for the selected 1–12 calendar months ending in the current Asia/Kolkata month. It validates complete per-date totals, renders Monday-first week columns, and distinguishes future dates. Day detail is generated from the returned actual daily breakdown; selection does not fabricate backend data.
 - `makeWeekBar` and `renderMonth` render existing backend daily breakdowns; future dates are disabled/distinguished. Day selection calls the day endpoint. `renderDayDetail` displays backend session metrics and legacy metadata. Range form validates locally then still displays backend errors.
 - `renderAnimationPreview` is the isolated development-only front-end sample renderer. It builds a temporary bar and does not call statistics endpoints or write storage. `enableAnimationPreviewIfDevelopment` reveals it only if the read-only app config response says debug is enabled.
+- Heatmap preview options generate sample cells locally and are shown only after `/api/client-config` reports `development:true`; errors and production config leave the control hidden. Sample month and intensity values never enter `heatmapData`, call statistics APIs, or write SQLite.
 - **Change risk:** keep sample preview state separate from `weekData`/`monthData`; do not use sample seconds as real graph/backend values.
 
 #### CSS files
@@ -348,6 +350,7 @@ Indexes: `ix_study_session_segments_session(session_id,started_at)` and `ix_stud
 - `frontend/css/layout.css`: shared shell, topbar, navigation, responsive dashboard grid, card headings and breakpoints. Navigation visual changes go here.
 - `frontend/css/components.css`: stopwatch ring/buttons/status/stat rows and checklist form/task rows.
 - `frontend/css/statistics.css`: statistics page-specific cards/charts/calendar, duration thresholds, current-day animation, preview panel and responsive/reduced-motion rules. `study-bar.level-high.subtle-achievement` is the 5–8h sparkle; `.study-bar.level-achievement.achievement-today` pseudo-elements implement 8h energy strips. **Only today gets that class from the actual stats renderer.**
+- The heatmap uses `.heatmap-chart` week columns and `.heatmap-cell` intensity classes 0–6; >12h is pale cyan with a contained glow. The scroll wrapper preserves readable cells on mobile. No heatmap motion is applied; global `prefers-reduced-motion` rules still cover existing animations.
 
 ### Test files
 

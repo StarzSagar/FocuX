@@ -108,6 +108,31 @@ class StatisticsApiTests(unittest.TestCase):
         self.assertEqual(data["weekly_breakdown"][0], {"start_date": "2026-12-01", "end_date": "2026-12-06", "total_seconds": 600})
         self.assertEqual(data["weekly_breakdown"][-1]["end_date"], "2026-12-31")
 
+    def test_month_endpoint_live_response_is_renderable_for_current_and_previous_month(self):
+        for year, month, count in ((2027, 2, 28), (2027, 1, 31), (2024, 2, 29)):
+            response = self.client.get(f"/api/statistics/month?year={year}&month={month}")
+            self.assertEqual(response.status_code, 200)
+            payload = response.get_json()
+            self.assertTrue(payload["success"])
+            data = payload["statistics"]
+            self.assertEqual((data["year"], data["month"], len(data["daily_breakdown"])), (year, month, count))
+            self.assertTrue(all(isinstance(day["total_seconds"], int) for day in data["daily_breakdown"]))
+
+    def test_heatmap_range_has_zero_study_days_and_correct_kolkata_totals(self):
+        self._session(
+            datetime(2026, 12, 4, 18, 30, tzinfo=timezone.utc),
+            datetime(2026, 12, 4, 19, 30, tzinfo=timezone.utc),
+        )
+        response = self.client.get("/api/statistics/range?start_date=2026-12-05&end_date=2026-12-07")
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()["statistics"]
+        self.assertEqual(data["timezone"], "Asia/Kolkata")
+        self.assertEqual(data["daily_breakdown"], [
+            {"date": "2026-12-05", "total_seconds": 3600},
+            {"date": "2026-12-06", "total_seconds": 0},
+            {"date": "2026-12-07", "total_seconds": 0},
+        ])
+
     def test_custom_range_cross_month_and_session_metric(self):
         # Full session runs from Dec 31 23:59 IST through Jan 1 00:02 IST,
         # split over calendar-year reporting days.

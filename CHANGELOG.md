@@ -1,5 +1,13 @@
 # Changelog
 
+## TASK 009 — Monthly loading fix and contribution heatmap
+
+- Fixed the monthly section getting stuck before making its API request: `updateMonthControls()` referenced an undefined `dateInTimezone` instead of `utils.dateInTimezone`, and previously ran before the request's error handler.
+- Added a Monday-first, 1–12 calendar-month contribution heatmap using one inclusive `/api/statistics/range` request; dates and study totals remain computed by the existing Asia/Kolkata backend service.
+- Added future-day styling, intensity legend, accessible per-day duration/session details, range retry state, and latest-request-wins handling.
+- Added debug-gated SAMPLE / DEMO heatmap level and month previews. Samples only render in the frontend and never touch SQLite or send statistics requests.
+- Added helper/API coverage for period range math, leap-year February, Monday arrangement, intensity boundaries, live monthly responses and actual range totals. No schema or study-duration rules changed.
+
 ## TASK 008 — Statistics page frontend
 
 - Added a responsive, separate Statistics page with today's study-time hero, weekly graph, monthly calendar, day details, and custom range results.
