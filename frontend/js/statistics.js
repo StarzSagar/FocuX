@@ -9,6 +9,7 @@ const elements = {
   monthChart: $("#month-chart"), monthState: $("#month-state"), monthPrev: $("#month-prev"), monthNext: $("#month-next"), monthCurrent: $("#month-current"), monthDetail: $("#month-detail"),
   rangeForm: $("#range-form"), rangeStart: $("#range-start"), rangeEnd: $("#range-end"), rangeSubmit: $("#range-submit"), rangeState: $("#range-state"),
   rangeResult: $("#range-result"), rangeTotal: $("#range-total"), rangeAverage: $("#range-average"), rangeSessions: $("#range-sessions"), rangeLongest: $("#range-longest"), rangeDays: $("#range-days"),
+  preview: $("#animation-preview"), previewStage: $("#preview-stage"),
 };
 
 let todayDate = utils.dateInTimezone(new Date(), "Asia/Kolkata");
@@ -25,6 +26,11 @@ let monthData = null;
 let selectedWeekDate = "";
 let selectedMonthDate = "";
 let lastRange = null;
+const previewOptions = [
+  { seconds: 7200, label: "Normal bar", date: "DEMO · under 3h" },
+  { seconds: 21600, label: "Sparkle", date: "DEMO · 6h" },
+  { seconds: 28800, label: "Energy", date: "DEMO · 8h" },
+];
 
 function formatLongDate(value) {
   return utils.formatDate(value, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -158,6 +164,51 @@ function makeWeekBar(day, today, days) {
   button.append(stage, weekday, date);
   if (!future) button.addEventListener("click", () => selectDay(day.date, "week"));
   return button;
+}
+
+function renderAnimationPreview(seconds) {
+  const sample = previewOptions.find((option) => option.seconds === seconds);
+  if (!sample) return;
+  const previewDate = utils.dateInTimezone(new Date(), "Asia/Kolkata");
+  const model = utils.makeBarModel(sample.seconds, previewDate, previewDate, sample.seconds);
+  const stage = document.createElement("div");
+  stage.className = `preview-stage${window.matchMedia("(prefers-reduced-motion: reduce)").matches ? " preview-reduced" : ""}`;
+  stage.setAttribute("aria-label", `Development-only sample animation, ${sample.label}, ${utils.formatDuration(sample.seconds)}. This is not real statistics.`);
+  const sampleBar = document.createElement("div");
+  sampleBar.className = "preview-sample";
+  const bar = document.createElement("span");
+  bar.className = `study-bar level-${model.level} is-today${model.animation ? ` ${model.animation}` : ""}`;
+  bar.style.height = "82px";
+  bar.setAttribute("aria-hidden", "true");
+  const label = document.createElement("span");
+  label.className = "preview-sample-label";
+  label.textContent = `${sample.label}: ${utils.formatDuration(sample.seconds)}`;
+  sampleBar.append(bar, label);
+  const disclaimer = document.createElement("span");
+  disclaimer.className = "preview-note";
+  disclaimer.textContent = `SAMPLE ONLY · ${sample.date}`;
+  stage.append(sampleBar, disclaimer);
+  elements.previewStage.replaceWith(stage);
+  stage.id = "preview-stage";
+  elements.previewStage = stage;
+  elements.previewStage.hidden = false;
+  elements.preview.dataset.previewSeconds = String(sample.seconds);
+  elements.preview.querySelectorAll("[data-preview-seconds]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.previewSeconds) === sample.seconds));
+  });
+}
+
+async function enableAnimationPreviewIfDevelopment() {
+  try {
+    const config = await api.clientConfig();
+    if (!config.success || config.development !== true) return;
+    elements.preview.hidden = false;
+    elements.preview.querySelectorAll("[data-preview-seconds]").forEach((button) => {
+      button.addEventListener("click", () => renderAnimationPreview(Number(button.dataset.previewSeconds)));
+    });
+  } catch {
+    // Hide the development-only control if the config endpoint is unavailable.
+  }
 }
 
 function updateMonthControls() {
@@ -435,6 +486,7 @@ elements.monthCurrent.addEventListener("click", () => {
   loadMonth(Number(current.slice(0, 4)), Number(current.slice(5, 7)));
 });
 elements.rangeForm.addEventListener("submit", submitRange);
+enableAnimationPreviewIfDevelopment();
 window.addEventListener("focus", refreshCurrentDate);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshCurrentDate(); });
 

@@ -67,6 +67,19 @@ test("statistics API helpers call the five real backend paths", async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("client development flag uses a read-only config endpoint", async () => {
+  const originalFetch = globalThis.fetch;
+  let url = "";
+  globalThis.fetch = async (value) => {
+    url = value;
+    return new Response(JSON.stringify({ success: true, development: true }), { status: 200 });
+  };
+  try {
+    assert.deepEqual(await api.clientConfig(), { success: true, development: true });
+    assert.equal(url, "/api/client-config");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("study level thresholds use exact three, five and eight hour boundaries", () => {
   assert.equal(statisticsUtils.level(10799), "low");
   assert.equal(statisticsUtils.level(10800), "medium");
@@ -104,6 +117,24 @@ test("future days are distinct and only a current eight-hour day animates", () =
   assert.equal(future.label, "Upcoming");
   assert.equal(future.level, "future");
   assert.equal(statisticsUtils.makeBarModel(0, "2026-12-05", "2026-12-05", 1).height, 5);
+});
+
+test("animation preview samples map to existing bar states without API data", () => {
+  assert.equal(statisticsUtils.level(7200), "low");
+  assert.equal(statisticsUtils.animationClass(21600, "2026-12-05", "2026-12-05"), "subtle-achievement");
+  assert.equal(statisticsUtils.animationClass(28800, "2026-12-05", "2026-12-05"), "achievement-today");
+  assert.equal(statisticsUtils.animationClass(28800, "2026-12-04", "2026-12-05"), "");
+});
+
+test("animation preview is opt-in markup and reduced motion disables CSS animation", async () => {
+  const html = await readFile(new URL("../statistics.html", import.meta.url), "utf8");
+  const css = await readFile(new URL("../css/statistics.css", import.meta.url), "utf8");
+  assert.match(html, /id="animation-preview"[^>]*hidden/);
+  assert.match(html, /data-preview-seconds="7200"/);
+  assert.match(html, /data-preview-seconds="21600"/);
+  assert.match(html, /data-preview-seconds="28800"/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /\.preview-reduced \.study-bar::before, \.preview-reduced \.study-bar::after \{ animation: none !important; \}/);
 });
 
 test("range validation, API response shape, history metadata and duration labels", () => {

@@ -14,6 +14,7 @@ from backend.services import statistics_service, timer_service
 
 class StatisticsConfig(Config):
     TESTING = True
+    DEBUG = False
 
 
 class StatisticsApiTests(unittest.TestCase):
@@ -207,6 +208,18 @@ class StatisticsApiTests(unittest.TestCase):
             self.assertFalse(response.get_json()["success"])
         for endpoint in ("/api/statistics/day?date=2026-12-05", "/api/statistics/week?date=2026-12-05", "/api/statistics/month?year=2026&month=12", "/api/statistics/range?start_date=2026-12-01&end_date=2026-12-02"):
             self.assertTrue(self.client.get(endpoint).get_json()["success"])
+
+    def test_client_config_exposes_only_the_debug_ui_flag(self):
+        response = self.client.get("/api/client-config")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"success": True, "development": False})
+
+        class DevelopmentConfig(StatisticsConfig):
+            DEBUG = True
+
+        dev_app = create_app(DevelopmentConfig)
+        dev_payload = dev_app.test_client().get("/api/client-config").get_json()
+        self.assertEqual(dev_payload, {"success": True, "development": True})
 
 
 if __name__ == "__main__":

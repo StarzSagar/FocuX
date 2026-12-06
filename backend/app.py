@@ -32,4 +32,9 @@ def create_app(config_object=Config):
         """Report that the HTTP server is available."""
         return jsonify(status="ok", message="Focux server is running")
 
+    @app.get("/api/client-config")
+    def client_config():
+        """Expose non-sensitive client flags needed for development-only UI."""
+        return jsonify(success=True, development=bool(app.debug))
+
     return app

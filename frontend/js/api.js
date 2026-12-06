@@ -39,6 +39,7 @@ export const api = {
   statisticsWeek: (date) => request(`/api/statistics/week?date=${encodeURIComponent(date)}`),
   statisticsMonth: (year, month) => request(`/api/statistics/month?year=${encodeURIComponent(year)}&month=${encodeURIComponent(month)}`),
   statisticsRange: (startDate, endDate) => request(`/api/statistics/range?start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`),
+  clientConfig: () => request("/api/client-config"),
 };
 
 export const statisticsUtils = {
