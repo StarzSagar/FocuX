@@ -47,6 +47,9 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
+# To Start as debug mode, edit this env to true,
+``` $env:FOCUX_DEBUG = "false" ```
+
 Optional: copy `.env.example` to `.env` and export its values in your shell or deployment environment. The project deliberately has no dotenv dependency; Flask does not automatically load `.env` here. Defaults are host `0.0.0.0`, port `5000`, debug disabled, and database `instance/tracker.db`. Override with `FOCUX_HOST`, `FOCUX_PORT`, `FOCUX_DEBUG`, `FOCUX_DATABASE_PATH`, or `FOCUX_SECRET_KEY` environment variables.
 
 ## Start the server

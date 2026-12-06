@@ -533,7 +533,13 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python run.py
+
 ```
+
+# To start in debug mode, edit this env to true
+``` $env:FOCUX_DEBUG = "false" ```
+
+
 
 `run.py` imports `create_app`, which loads configuration, initializes/migrates the database, registers the blueprints and returns the Flask app. Running `python run.py` binds the Flask development server to the configured default `0.0.0.0:5000`; `debug` defaults false. Open `http://127.0.0.1:5000/` locally or `http://<LAN-IPv4>:5000/` from a device on the same trusted network. Binding all interfaces is for local network use; do not forward/expose the development server publicly.
 
