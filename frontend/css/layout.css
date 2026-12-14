@@ -20,6 +20,7 @@ h1 span { color: var(--blue); }
 .today-chip { display: flex; align-items: center; gap: 9px; margin-bottom: 4px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 999px; background: rgba(255,255,255,.025); color: #bdc5d3; font-size: 12px; }
 .chip-spark { color: var(--blue); }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.13fr) minmax(0, .87fr); align-items: stretch; gap: 20px; }
+.dashboard-primary-column { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
 .card { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-card); background: linear-gradient(145deg, rgba(255,255,255,.025), transparent 46%), var(--surface); box-shadow: var(--shadow-card); }
 .timer-card { padding: 27px 29px 24px; }
 .checklist-card { display: flex; flex-direction: column; padding: 27px 28px 20px; }

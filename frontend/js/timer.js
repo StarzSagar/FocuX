@@ -16,6 +16,7 @@ let displayedDay = "";
 let noticeError = () => {};
 let syncPromise = null;
 let lastSyncErrorAt = 0;
+let sessionStateChanged = () => {};
 const timerChannel = "BroadcastChannel" in window ? new BroadcastChannel("focux-timer-state") : null;
 
 function focusSecondsAt(now = Date.now()) {
@@ -84,6 +85,7 @@ function acceptStatus(timer) {
   focusAtSync = Number(timer.current_focus_seconds) || 0;
   dailyAtSync = Number(timer.total_daily_study_seconds) || 0;
   render();
+  sessionStateChanged(state);
 }
 
 async function refreshStatus(force = false) {
@@ -148,6 +150,11 @@ async function act(action) {
         focusAtSync = Number(payload.session.current_focus_seconds ?? payload.session.accumulated_seconds) || 0;
         lastServerSync = Date.now();
         render();
+        sessionStateChanged({
+          status: state.status,
+          session_id: state.id,
+          current_focus_seconds: focusAtSync,
+        });
         if (reconcileFailed) noticeError(`Timer ${action} succeeded, but state refresh failed: ${syncError.message}`);
       }
     }
@@ -159,8 +166,9 @@ async function act(action) {
   }
 }
 
-export function initTimer(showError) {
+export function initTimer(showError, onStateChange = () => {}) {
   noticeError = showError;
+  sessionStateChanged = onStateChange;
   els.start.disabled = true;
   els.pause.disabled = true;
   els.resume.disabled = true;
@@ -199,4 +207,5 @@ export function initTimer(showError) {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refreshStatus().catch((error) => showError(error.message));
   });
+  return refreshStatus;
 }

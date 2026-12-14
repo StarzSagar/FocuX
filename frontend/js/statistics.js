@@ -1,16 +1,23 @@
 import { api, statisticsUtils as utils } from "./api.js";
+import { createHistoricalSessions } from "./historical_sessions.js";
 
 const $ = (selector) => document.querySelector(selector);
 const elements = {
   today: $("#today-heading"), todayCaption: $("#today-caption"), todayRetry: $("#today-retry"), todayDate: $("#stats-today-date"),
   weekRange: $("#week-range"), weekTotal: $("#week-total"), weekAverage: $("#week-average"), weekChart: $("#week-chart"),
+  weekAxis: $("#week-y-axis"), weekGridlines: $("#week-gridlines"),
   weekState: $("#week-state"), weekPrev: $("#week-prev"), weekNext: $("#week-next"), weekCurrent: $("#week-current"), weekDetail: $("#week-detail"),
+  weekSessionDetail: $("#week-session-detail"),
   monthRange: $("#month-range"), monthTotal: $("#month-total"), monthAverage: $("#month-average"), monthBest: $("#month-best"), monthSessions: $("#month-sessions"),
   monthChart: $("#month-chart"), monthState: $("#month-state"), monthPrev: $("#month-prev"), monthNext: $("#month-next"), monthCurrent: $("#month-current"), monthDetail: $("#month-detail"),
+  monthBarChart: $("#month-bar-chart"), monthAxis: $("#month-y-axis"), monthGridlines: $("#month-gridlines"),
+  monthBarDetail: $("#month-bar-detail"),
+  monthSessionDetail: $("#month-session-detail"),
   rangeForm: $("#range-form"), rangeStart: $("#range-start"), rangeEnd: $("#range-end"), rangeSubmit: $("#range-submit"), rangeState: $("#range-state"),
   rangeResult: $("#range-result"), rangeTotal: $("#range-total"), rangeAverage: $("#range-average"), rangeSessions: $("#range-sessions"), rangeLongest: $("#range-longest"), rangeDays: $("#range-days"),
   preview: $("#animation-preview"), previewStage: $("#preview-stage"),
   heatmapMonths: $("#heatmap-months"), heatmapRange: $("#heatmap-range"), heatmapChart: $("#heatmap-chart"), heatmapState: $("#heatmap-state"), heatmapDetail: $("#heatmap-detail"), heatmapPreview: $("#heatmap-preview"), heatmapPreviewGrid: $("#heatmap-preview-grid"),
+  heatmapSessionDetail: $("#heatmap-session-detail"),
 };
 
 let todayDate = utils.dateInTimezone(new Date(), "Asia/Kolkata");
@@ -34,6 +41,7 @@ const previewOptions = [
   { seconds: 21600, label: "Sparkle", date: "DEMO · 6h" },
   { seconds: 28800, label: "Energy", date: "DEMO · 8h" },
 ];
+const historicalSessions = createHistoricalSessions({ onDelete: refreshAfterDelete });
 
 function formatLongDate(value) {
   return utils.formatDate(value, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -99,6 +107,24 @@ function setWeekLoading() {
   setState(elements.weekState, "Loading this week…");
 }
 
+function renderGraphAxis(axis, gridlines, scale, label) {
+  axis.replaceChildren(...scale.ticksHours.map((hours) => {
+    const tick = document.createElement("span");
+    tick.className = "graph-y-tick";
+    tick.textContent = `${hours}h`;
+    tick.style.bottom = `${hours / scale.maximumHours * 100}%`;
+    tick.setAttribute("aria-hidden", "true");
+    return tick;
+  }));
+  axis.setAttribute("aria-label", `${label}, 0 to ${scale.maximumHours} hours in ${scale.stepHours}-hour intervals`);
+  gridlines.replaceChildren(...scale.ticksHours.map((hours) => {
+    const line = document.createElement("span");
+    line.className = "graph-gridline";
+    line.style.bottom = `${hours / scale.maximumHours * 100}%`;
+    return line;
+  }));
+}
+
 async function loadWeek(date) {
   weekDate = date;
   const requestId = ++weekRequest;
@@ -114,6 +140,8 @@ async function loadWeek(date) {
     if (requestId !== weekRequest) return;
     weekData = null;
     elements.weekChart.replaceChildren();
+    elements.weekAxis.replaceChildren();
+    elements.weekGridlines.replaceChildren();
     elements.weekChart.setAttribute("aria-busy", "false");
     elements.weekRange.textContent = "Week unavailable";
     elements.weekTotal.textContent = "—";
@@ -128,19 +156,21 @@ function renderWeek(data) {
   const expectedDates = utils.weekDates(data.start_date);
   if (expectedDates.some((date) => !keyed.has(date))) throw new Error("The server returned dates out of the expected Monday–Sunday order.");
   const days = expectedDates.map((date) => keyed.get(date));
+  const maximumSeconds = Math.max(0, ...days.filter((day) => day.date <= today).map((day) => day.total_seconds));
+  const scale = utils.graphScale(maximumSeconds);
+  renderGraphAxis(elements.weekAxis, elements.weekGridlines, scale, "Weekly study duration scale");
   elements.weekRange.textContent = `${formatShortDate(data.start_date, { day: "numeric", month: "long" })} – ${formatShortDate(data.end_date, { day: "numeric", month: "long", year: "numeric" })}`;
   elements.weekTotal.textContent = utils.formatDuration(data.total_seconds);
   elements.weekAverage.textContent = utils.formatDuration(data.daily_average_seconds);
   elements.weekNext.disabled = data.end_date >= today;
   elements.weekPrev.disabled = false;
-  elements.weekChart.replaceChildren(...days.map((day) => makeWeekBar(day, today, data.daily_breakdown)));
+  elements.weekChart.replaceChildren(...days.map((day) => makeWeekBar(day, today, scale)));
   elements.weekChart.setAttribute("aria-busy", "false");
   if (selectedWeekDate && !days.some((day) => day.date === selectedWeekDate)) closeDetail(elements.weekDetail);
 }
 
-function makeWeekBar(day, today, days) {
+function makeWeekBar(day, today, scale) {
   const future = day.date > today;
-  const currentDay = day.date === today;
   const button = document.createElement("button");
   button.type = "button";
   button.className = `chart-day${future ? " is-future" : ""}${selectedWeekDate === day.date ? " is-selected" : ""}`;
@@ -149,10 +179,9 @@ function makeWeekBar(day, today, days) {
   const stage = document.createElement("span");
   stage.className = "bar-stage";
   const bar = document.createElement("span");
-  const max = Math.max(1, ...days.filter((item) => item.date <= today).map((item) => item.total_seconds));
-  const model = utils.makeBarModel(day.total_seconds, day.date, today, max);
+  const model = utils.makeBarModel(day.total_seconds, day.date, today, scale.maximumSeconds);
   bar.className = `study-bar level-${model.level}${model.today ? " is-today" : ""}${model.animation ? ` ${model.animation}` : ""}`;
-  bar.style.height = `${model.height}px`;
+  bar.style.height = future ? "5px" : `${utils.scaledBarHeight(day.total_seconds, scale.maximumSeconds)}%`;
   const value = document.createElement("span");
   value.className = "bar-value";
   value.textContent = model.label;
@@ -224,6 +253,7 @@ function updateMonthControls() {
 
 function setMonthLoading() {
   elements.monthChart.setAttribute("aria-busy", "true");
+  elements.monthBarChart.setAttribute("aria-busy", "true");
   setState(elements.monthState, "Loading this month…");
 }
 
@@ -241,17 +271,23 @@ async function loadMonth(year, month) {
     renderMonth(data);
     monthData = data;
     elements.monthChart.setAttribute("aria-busy", "false");
+    elements.monthBarChart.setAttribute("aria-busy", "false");
     setState(elements.monthState);
   } catch (error) {
     if (requestId !== monthRequest) return;
     monthData = null;
     elements.monthChart.replaceChildren();
+    elements.monthBarChart.replaceChildren();
+    elements.monthAxis.replaceChildren();
+    elements.monthGridlines.replaceChildren();
     elements.monthChart.setAttribute("aria-busy", "false");
+    elements.monthBarChart.setAttribute("aria-busy", "false");
     elements.monthRange.textContent = "Month unavailable";
     [elements.monthTotal, elements.monthAverage, elements.monthBest, elements.monthSessions].forEach((item) => { item.textContent = "—"; });
     setState(elements.monthState, utils.errorMessage(error), "error", () => loadMonth(monthYear, monthNumber));
   } finally {
     if (requestId === monthRequest) elements.monthChart.setAttribute("aria-busy", "false");
+    if (requestId === monthRequest) elements.monthBarChart.setAttribute("aria-busy", "false");
   }
 }
 
@@ -363,6 +399,7 @@ function showHeatmapDay(date, data) {
 
 async function selectHeatmapDay(date, day) {
   selectedMonthDate = date;
+  loadStudySessions(date, "heatmap");
   showHeatmapDay(date, day);
   if (heatmapData) renderHeatmap(heatmapData, heatmapData.start_date, heatmapData.end_date);
   const requestId = ++dayRequest;
@@ -419,14 +456,62 @@ function renderHeatmapMonthPreview() {
   }
 }
 
+function showMonthBarDetail(day) {
+  elements.monthBarDetail.hidden = false;
+  elements.monthBarDetail.textContent = `${formatLongDate(day.date)} · ${day.date > todayDate ? "Upcoming" : utils.formatDuration(day.total_seconds)}`;
+}
+
+function renderMonthBars(days, today) {
+  const maximumSeconds = Math.max(0, ...days.filter((day) => day.date <= today).map((day) => day.total_seconds));
+  const scale = utils.graphScale(maximumSeconds);
+  renderGraphAxis(elements.monthAxis, elements.monthGridlines, scale, "Monthly study duration scale");
+  elements.monthBarChart.style.setProperty("--month-bar-count", String(days.length));
+  elements.monthBarDetail.hidden = true;
+  elements.monthBarDetail.textContent = "";
+  const bars = days.map((day) => {
+    const model = utils.monthGraphBarModel(day.total_seconds, day.date, today, scale.maximumSeconds);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `month-bar-day${model.future ? " is-future" : ""}${day.date === today ? " is-today" : ""}${selectedMonthDate === day.date ? " is-selected" : ""}`;
+    button.disabled = model.future;
+    const duration = model.future ? "upcoming" : utils.formatDuration(day.total_seconds);
+    button.setAttribute("aria-label", `${formatLongDate(day.date)}: ${duration}`);
+    button.title = `${formatLongDate(day.date)} · ${duration}`;
+
+    const stage = document.createElement("span");
+    stage.className = "month-bar-stage";
+    const bar = document.createElement("span");
+    bar.className = `study-bar level-${model.level}${day.date === today ? " is-today" : ""}${model.animation ? ` ${model.animation}` : ""}`;
+    bar.style.height = `${model.heightPercent}%`;
+    stage.append(bar);
+    const dayLabel = document.createElement("span");
+    dayLabel.className = "month-bar-label";
+    dayLabel.textContent = String(Number(day.date.slice(-2)));
+    button.append(stage, dayLabel);
+    if (!model.future) button.addEventListener("click", () => selectDay(day.date, "month"));
+    button.addEventListener("mouseenter", () => showMonthBarDetail(day));
+    button.addEventListener("focus", () => showMonthBarDetail(day));
+    button.addEventListener("mouseleave", () => {
+      if (!button.matches(":focus")) elements.monthBarDetail.hidden = true;
+    });
+    button.addEventListener("blur", () => {
+      if (!button.matches(":hover")) elements.monthBarDetail.hidden = true;
+    });
+    return button;
+  });
+  elements.monthBarChart.replaceChildren(elements.monthGridlines, ...bars);
+  elements.monthBarChart.setAttribute("aria-busy", "false");
+}
+
 function renderMonth(data) {
   const today = utils.dateInTimezone(new Date(), data.timezone || "Asia/Kolkata");
-  const days = data.daily_breakdown;
+  const days = utils.monthlyGraphDays(data.daily_breakdown, data.year, data.month);
   elements.monthRange.textContent = utils.monthTitle(data.year, data.month);
   elements.monthTotal.textContent = utils.formatDuration(data.total_seconds);
   elements.monthAverage.textContent = utils.formatDuration(data.daily_average_seconds);
   elements.monthSessions.textContent = String(data.completed_session_count ?? 0);
   elements.monthBest.textContent = data.best_study_day ? `${formatShortDate(data.best_study_day.date, { day: "numeric", month: "short" })} · ${utils.formatDuration(data.best_study_day.total_seconds)}` : "—";
+  renderMonthBars(days, today);
   elements.monthChart.replaceChildren();
   const { leading } = utils.monthGrid(data.year, data.month);
   for (let i = 0; i < leading; i += 1) {
@@ -482,6 +567,7 @@ async function selectDay(date, source) {
   const target = source === "week" ? elements.weekDetail : elements.monthDetail;
   if (source === "week") selectedWeekDate = date;
   else selectedMonthDate = date;
+  loadStudySessions(date, source);
   closeDetail(target, false);
   target.hidden = false;
   target.textContent = "Loading day details…";
@@ -555,8 +641,38 @@ function closeDetail(target, resetSelection = true) {
   if (!resetSelection) return;
   if (target === elements.weekDetail) selectedWeekDate = "";
   if (target === elements.monthDetail) selectedMonthDate = "";
+  if (target === elements.weekDetail) historicalSessions.hide(elements.weekSessionDetail);
+  if (target === elements.monthDetail) historicalSessions.hide(elements.monthSessionDetail);
   if (weekData) renderWeek(weekData);
   if (monthData) renderMonth(monthData);
+}
+
+function loadStudySessions(date, source) {
+  const targets = {
+    week: elements.weekSessionDetail,
+    month: elements.monthSessionDetail,
+    heatmap: elements.heatmapSessionDetail,
+  };
+  for (const [key, target] of Object.entries(targets)) {
+    if (key !== source) historicalSessions.hide(target);
+  }
+  return historicalSessions.select(date, targets[source], source);
+}
+
+async function refreshAfterDelete(date, source) {
+  const refreshes = [
+    loadWeek(weekDate),
+    loadMonth(monthYear, monthNumber),
+    loadHeatmap(),
+  ];
+  if (date === todayDate) refreshes.push(loadToday());
+  await Promise.all(refreshes);
+  if (source === "heatmap") {
+    const day = heatmapData?.daily_breakdown.find((item) => item.date === date);
+    if (day) await selectHeatmapDay(date, day);
+  } else {
+    await selectDay(date, source);
+  }
 }
 
 async function submitRange(event) {

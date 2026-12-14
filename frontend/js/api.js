@@ -29,6 +29,9 @@ const json = (method, body) => ({ method, body: JSON.stringify(body) });
 export const api = {
   timerStatus: () => request("/api/timer/status"),
   timerAction: (action) => request(`/api/timer/${action}`, { method: "POST" }),
+  timerSessions: (date) => request(`/api/timer/sessions?date=${encodeURIComponent(date)}`),
+  renameSession: (id, name) => request(`/api/timer/sessions/${encodeURIComponent(id)}`, json("PATCH", { name })),
+  deleteSession: (id) => request(`/api/timer/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
   checklist: (date) => request(`/api/checklist?date=${encodeURIComponent(date)}`),
   addTask: (date, title) => request("/api/checklist", json("POST", { date, title })),
   updateTask: (id, changes) => request(`/api/checklist/${id}`, json("PATCH", changes)),
@@ -93,6 +96,50 @@ export const statisticsUtils = {
     return { year: value.getUTCFullYear(), month: value.getUTCMonth() + 1 };
   },
   monthDays(year, month) { return new Date(Date.UTC(year, month, 0)).getUTCDate(); },
+  monthlyGraphDays(dailyBreakdown, year, month) {
+    const count = this.monthDays(year, month);
+    if (!Array.isArray(dailyBreakdown) || dailyBreakdown.length !== count) {
+      throw new Error("The server returned an incomplete monthly breakdown.");
+    }
+    const daysByDate = new Map(dailyBreakdown.map((day) => [day.date, day]));
+    return Array.from({ length: count }, (_, index) => {
+      const date = `${year}-${String(month).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`;
+      const day = daysByDate.get(date);
+      if (!day || !Number.isFinite(day.total_seconds)) {
+        throw new Error(`The server omitted ${date} from the monthly breakdown.`);
+      }
+      return day;
+    });
+  },
+  graphScale(maxSeconds) {
+    const hours = Math.max(0, Number(maxSeconds) || 0) / 3600;
+    const stepHours = hours <= 12 ? 2 : hours <= 24 ? 4 : hours <= 48 ? 8 : 12;
+    const maximumHours = Math.max(stepHours, Math.ceil(hours / stepHours) * stepHours);
+    return {
+      stepHours,
+      maximumHours,
+      maximumSeconds: maximumHours * 3600,
+      ticksHours: Array.from(
+        { length: maximumHours / stepHours + 1 },
+        (_, index) => maximumHours - index * stepHours,
+      ),
+    };
+  },
+  scaledBarHeight(seconds, maximumSeconds) {
+    const value = Math.max(0, Number(seconds) || 0);
+    const maximum = Math.max(0, Number(maximumSeconds) || 0);
+    if (maximum === 0) return 0;
+    return Math.max(0, Math.min(100, value / maximum * 100));
+  },
+  monthGraphBarModel(seconds, day, today, maximumSeconds) {
+    const future = day > today;
+    return {
+      future,
+      level: future ? "future" : this.level(seconds),
+      heightPercent: future ? 4 : this.scaledBarHeight(seconds, maximumSeconds),
+      animation: future ? "" : this.animationClass(seconds, day, today),
+    };
+  },
   monthGrid(year, month) {
     const leading = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
     const days = this.monthDays(year, month);

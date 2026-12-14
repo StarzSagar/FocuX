@@ -205,6 +205,59 @@ class StatisticsApiTests(unittest.TestCase):
         stats = self.client.get("/api/statistics/day?date=2026-12-05").get_json()["statistics"]
         self.assertEqual(stats["total_seconds"], 600)
 
+    def test_session_rename_preserves_stats_and_delete_recalculates_all_periods(self):
+        start = datetime(2026, 12, 5, 4, 0, tzinfo=timezone.utc)
+        stop = datetime(2026, 12, 5, 5, 0, tzinfo=timezone.utc)
+        with patch.object(timer_service, "_get_now", return_value=start):
+            started = self.client.post("/api/timer/start").get_json()["session"]
+        with patch.object(timer_service, "_get_now", return_value=stop):
+            self.client.post("/api/timer/stop")
+        session_id = started["id"]
+
+        endpoints = (
+            "/api/statistics/day?date=2026-12-05",
+            "/api/statistics/week?date=2026-12-05",
+            "/api/statistics/month?year=2026&month=12",
+            "/api/statistics/range?start_date=2026-12-01&end_date=2026-12-31",
+        )
+        totals_before = [
+            self.client.get(endpoint).get_json()["statistics"]["total_seconds"]
+            for endpoint in endpoints
+        ]
+        self.assertEqual(totals_before, [3600, 3600, 3600, 3600])
+
+        renamed = self.client.patch(
+            f"/api/timer/sessions/{session_id}",
+            json={"name": "Mathematics - Calculus"},
+        )
+        self.assertEqual(renamed.status_code, 200)
+        totals_after_rename = [
+            self.client.get(endpoint).get_json()["statistics"]["total_seconds"]
+            for endpoint in endpoints
+        ]
+        self.assertEqual(totals_after_rename, totals_before)
+
+        with database_connection(StatisticsConfig.DATABASE_PATH) as db:
+            self.assertEqual(db.execute(
+                "SELECT count(*) FROM study_session_segments WHERE session_id=?",
+                (session_id,),
+            ).fetchone()[0], 1)
+        self.assertEqual(self.client.delete(f"/api/timer/sessions/{session_id}").status_code, 200)
+
+        totals_after_delete = [
+            self.client.get(endpoint).get_json()["statistics"]["total_seconds"]
+            for endpoint in endpoints
+        ]
+        self.assertEqual(totals_after_delete, [0, 0, 0, 0])
+        heatmap_data = self.client.get(endpoints[3]).get_json()["statistics"]["daily_breakdown"]
+        self.assertEqual(len(heatmap_data), 31)
+        self.assertTrue(all(day["total_seconds"] == 0 for day in heatmap_data))
+        with database_connection(StatisticsConfig.DATABASE_PATH) as db:
+            self.assertEqual(db.execute(
+                "SELECT count(*) FROM study_session_segments WHERE session_id=?",
+                (session_id,),
+            ).fetchone()[0], 0)
+
     def test_future_date_and_legacy_unattributed_limitation(self):
         self._session(datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc), legacy=True)
         data = self.client.get("/api/statistics/day?date=2026-12-05").get_json()["statistics"]

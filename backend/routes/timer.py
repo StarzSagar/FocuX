@@ -74,3 +74,38 @@ def history():
     except ValueError:
         return jsonify(success=False, error="limit must be 1..500 and offset must be non-negative"), 400
     return jsonify(success=True, sessions=timer_service.history(_database_path(), limit, offset))
+
+
+@timer_blueprint.get("/sessions")
+def sessions():
+    reporting_date = request.args.get("date")
+    try:
+        result = timer_service.sessions_for_date(
+            _database_path(),
+            reporting_date,
+            reporting_timezone=current_app.config["REPORTING_TIMEZONE"],
+        )
+    except timer_service.TimerError as error:
+        return _error_response(error)
+    return jsonify(success=True, date=reporting_date, sessions=result)
+
+
+@timer_blueprint.patch("/sessions/<int:session_id>")
+def rename_session(session_id):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or set(body) != {"name"}:
+        return jsonify(success=False, error="request body must contain only a name"), 400
+    try:
+        session = timer_service.rename_session(_database_path(), session_id, body["name"])
+    except timer_service.TimerError as error:
+        return _error_response(error)
+    return jsonify(success=True, session=session)
+
+
+@timer_blueprint.delete("/sessions/<int:session_id>")
+def delete_session(session_id):
+    try:
+        timer_service.delete_session(_database_path(), session_id)
+    except timer_service.TimerError as error:
+        return _error_response(error)
+    return jsonify(success=True, deleted_id=session_id)
