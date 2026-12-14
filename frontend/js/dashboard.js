@@ -1,4 +1,5 @@
 import { initChecklist } from "./checklist.js";
+import { initSessions } from "./sessions.js";
 import { initTimer } from "./timer.js";
 
 const notice = document.querySelector("#app-notice");
@@ -50,7 +51,8 @@ renderDate();
 try { noticeEvents = "BroadcastChannel" in window ? new BroadcastChannel("focux-notifications") : null; }
 catch { noticeEvents = null; }
 noticeEvents?.addEventListener("message", (event) => showError(event.data?.message || "An operation failed."));
-initTimer(showError);
+const sessions = initSessions(showError);
+sessions.setTimerRefresh(initTimer(showError, sessions.onTimerState));
 currentChecklistDate = dateInKolkata();
 initChecklist(currentChecklistDate, showError);
 window.setInterval(renderDate, 60000);

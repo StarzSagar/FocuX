@@ -22,6 +22,30 @@ test("relative API calls return decoded successful responses", async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("session API helpers use the existing shared timer endpoints", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, options) => {
+    requests.push([url, options]);
+    return new Response(JSON.stringify({ success: true, sessions: [] }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    await api.timerSessions("2026-12-14");
+    await api.renameSession(42, "Mathematics");
+    await api.deleteSession(42);
+    assert.deepEqual(requests.map(([url]) => url), [
+      "/api/timer/sessions?date=2026-12-14",
+      "/api/timer/sessions/42",
+      "/api/timer/sessions/42",
+    ]);
+    assert.equal(requests[1][1].method, "PATCH");
+    assert.deepEqual(JSON.parse(requests[1][1].body), { name: "Mathematics" });
+    assert.equal(requests[2][1].method, "DELETE");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("network outage and invalid JSON responses reject instead of implying success", async () => {
   const originalFetch = globalThis.fetch;
   try {
@@ -145,6 +169,97 @@ test("future days are distinct and only a current eight-hour day animates", () =
   assert.equal(future.label, "Upcoming");
   assert.equal(future.level, "future");
   assert.equal(statisticsUtils.makeBarModel(0, "2026-12-05", "2026-12-05", 1).height, 5);
+});
+
+test("weekly graph scales create readable adaptive hour ticks", () => {
+  const twelveHours = statisticsUtils.graphScale(12 * 3600);
+  assert.equal(twelveHours.maximumHours, 12);
+  assert.equal(twelveHours.stepHours, 2);
+  assert.deepEqual(twelveHours.ticksHours, [12, 10, 8, 6, 4, 2, 0]);
+
+  const thirteenHours = statisticsUtils.graphScale(13 * 3600);
+  assert.equal(thirteenHours.maximumHours, 16);
+  assert.equal(thirteenHours.stepHours, 4);
+  assert.deepEqual(thirteenHours.ticksHours, [16, 12, 8, 4, 0]);
+});
+
+test("weekly bars remain proportional to one shared hour scale", () => {
+  const scale = statisticsUtils.graphScale(7 * 3600);
+  const oneHour = statisticsUtils.scaledBarHeight(3600, scale.maximumSeconds);
+  const fourHours = statisticsUtils.scaledBarHeight(4 * 3600, scale.maximumSeconds);
+  const sevenHours = statisticsUtils.scaledBarHeight(7 * 3600, scale.maximumSeconds);
+  assert.equal(scale.maximumHours, 8);
+  assert.ok(Math.abs(fourHours / oneHour - 4) < 1e-10);
+  assert.ok(Math.abs(sevenHours / oneHour - 7) < 1e-10);
+  assert.equal(statisticsUtils.scaledBarHeight(0, scale.maximumSeconds), 0);
+});
+
+test("full-month graph data covers 28, 29, 30 and 31 days in calendar order", () => {
+  for (const [year, month, count] of [[2023, 2, 28], [2024, 2, 29], [2026, 4, 30], [2026, 1, 31]]) {
+    const breakdown = Array.from({ length: count }, (_, index) => {
+      const day = String(index + 1).padStart(2, "0");
+      return { date: `${year}-${String(month).padStart(2, "0")}-${day}`, total_seconds: (index + 1) * 60 };
+    }).reverse();
+    const graphDays = statisticsUtils.monthlyGraphDays(breakdown, year, month);
+    assert.equal(graphDays.length, count);
+    assert.deepEqual(graphDays.map((day) => day.date), breakdown.map((day) => day.date).reverse());
+    assert.deepEqual(graphDays.map((day) => day.total_seconds), Array.from({ length: count }, (_, index) => (index + 1) * 60));
+    assert.equal(statisticsUtils.monthDays(year, month), count);
+  }
+  assert.throws(() => statisticsUtils.monthlyGraphDays([], 2026, 2), /incomplete monthly breakdown/);
+});
+
+test("monthly graph uses the existing month navigation and summary response", async () => {
+  const html = await readFile(new URL("../statistics.html", import.meta.url), "utf8");
+  const statistics = await readFile(new URL("../js/statistics.js", import.meta.url), "utf8");
+  assert.match(html, /id="month-prev"/);
+  assert.match(html, /id="month-current"/);
+  assert.match(html, /id="month-next"/);
+  assert.match(statistics, /const response = await api\.statisticsMonth\(year, month\)/);
+  assert.match(statistics, /renderMonth\(data\);\s*monthData = data/);
+  assert.match(statistics, /elements\.monthTotal\.textContent = utils\.formatDuration\(data\.total_seconds\)/);
+  assert.match(statistics, /renderMonthBars\(days, today\)/);
+  assert.match(statistics, /function navigateMonth\(offset\)[\s\S]*?loadMonth\(next\.year, next\.month\)/);
+  assert.equal((statistics.match(/api\.statisticsMonth\(year, month\)/g) || []).length, 1);
+});
+
+test("monthly bar model preserves future styling, thresholds and current-day animation", () => {
+  const date = "2026-12-05";
+  const todayBar = statisticsUtils.monthGraphBarModel(28800, date, date, 36000);
+  const futureBar = statisticsUtils.monthGraphBarModel(0, "2026-12-06", date, 36000);
+  assert.equal(todayBar.level, "achievement");
+  assert.equal(todayBar.heightPercent, 80);
+  assert.equal(todayBar.animation, "achievement-today");
+  assert.equal(statisticsUtils.monthGraphBarModel(17999, date, date, 36000).level, "medium");
+  assert.equal(statisticsUtils.monthGraphBarModel(18000, date, date, 36000).level, "high");
+  assert.equal(futureBar.future, true);
+  assert.equal(futureBar.level, "future");
+  assert.equal(futureBar.heightPercent, 4);
+  assert.equal(futureBar.animation, "");
+});
+
+test("monthly graph selection feeds the historical session panel and uses accessible details", async () => {
+  const statistics = await readFile(new URL("../js/statistics.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../statistics.html", import.meta.url), "utf8");
+  const css = await readFile(new URL("../css/statistics.css", import.meta.url), "utf8");
+  assert.match(statistics, /button\.addEventListener\("click", \(\) => selectDay\(day\.date, "month"\)\)/);
+  assert.match(statistics, /function selectDay\(date, source\)[\s\S]*?loadStudySessions\(date, source\)/);
+  assert.match(statistics, /month: elements\.monthSessionDetail/);
+  assert.match(statistics, /button\.setAttribute\("aria-label", `\$\{formatLongDate\(day\.date\)\}: \$\{duration\}`\)/);
+  assert.match(statistics, /button\.addEventListener\("focus", \(\) => showMonthBarDetail\(day\)\)/);
+  assert.match(html, /class="month-bar-scroll" tabindex="0"/);
+  assert.match(css, /\.month-graph-shell \.graph-y-axis/);
+  assert.match(css, /\.month-bar-scroll \{[^}]*overflow-x: auto/);
+});
+
+test("monthly graph refresh leaves heatmap rendering and date selection intact", async () => {
+  const html = await readFile(new URL("../statistics.html", import.meta.url), "utf8");
+  const statistics = await readFile(new URL("../js/statistics.js", import.meta.url), "utf8");
+  assert.match(html, /id="heatmap-chart"/);
+  assert.match(statistics, /function renderHeatmap\(data, startDate, endDate\)/);
+  assert.match(statistics, /async function loadHeatmap\(\)/);
+  assert.match(statistics, /async function refreshAfterDelete\(date, source\)[\s\S]*?loadHeatmap\(\)/);
+  assert.match(statistics, /function selectHeatmapDay\(date, day\)/);
 });
 
 test("animation preview samples map to existing bar states without API data", () => {

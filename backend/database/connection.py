@@ -47,6 +47,7 @@ def initialize_database(database_path: PathLike, schema_path: PathLike = None) -
         1: schema_path,
         2: schema_path.with_name("migration_002.sql"),
         3: schema_path.with_name("migration_003.sql"),
+        4: schema_path.with_name("migration_004.sql"),
     }
     connection = get_connection(database_path)
     try:

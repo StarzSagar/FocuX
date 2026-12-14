@@ -37,35 +37,59 @@
     </section>
 
     <section class="dashboard-grid" aria-label="Focus dashboard">
-      <section class="card timer-card" aria-labelledby="timer-heading">
-        <div class="card-heading timer-heading">
-          <div class="heading-icon timer-icon" aria-hidden="true">◷</div>
-          <div><p class="eyebrow">STAY IN THE FLOW</p><h2 id="timer-heading">Focus timer</h2></div>
-          <span id="timer-status" class="status-pill status-idle"><span class="status-indicator"></span>Ready</span>
-        </div>
-
-        <div class="timer-face" aria-live="off">
-          <div class="timer-ring" aria-hidden="true"><div class="ring-inner"><span class="ring-dot"></span></div></div>
-          <div class="timer-readout-wrap">
-            <p class="readout-label">CURRENT SESSION</p>
-            <p id="focus-time" class="timer-readout">00:00:00</p>
-            <p id="session-caption" class="session-caption">Ready when you are</p>
+      <div class="dashboard-primary-column">
+        <section class="card timer-card" aria-labelledby="timer-heading">
+          <div class="card-heading timer-heading">
+            <div class="heading-icon timer-icon" aria-hidden="true">◷</div>
+            <div><p class="eyebrow">STAY IN THE FLOW</p><h2 id="timer-heading">Focus timer</h2></div>
+            <span id="timer-status" class="status-pill status-idle"><span class="status-indicator"></span>Ready</span>
           </div>
-        </div>
 
-        <div class="timer-controls" role="group" aria-label="Timer controls">
-          <button class="button button-primary" id="timer-start" type="button"><span aria-hidden="true">▶</span> Start focus</button>
-          <button class="button button-secondary" id="timer-pause" type="button" disabled><span aria-hidden="true">Ⅱ</span> Pause</button>
-          <button class="button button-secondary" id="timer-resume" type="button" disabled><span aria-hidden="true">▶</span> Resume</button>
-          <button class="button button-quiet" id="timer-stop" type="button" disabled><span aria-hidden="true">■</span> Stop</button>
-        </div>
+          <div class="timer-face" aria-live="off">
+            <div class="timer-ring" aria-hidden="true"><div class="ring-inner"><span class="ring-dot"></span></div></div>
+            <div class="timer-readout-wrap">
+              <p class="readout-label">CURRENT SESSION</p>
+              <p id="focus-time" class="timer-readout">00:00:00</p>
+              <p id="session-caption" class="session-caption">Ready when you are</p>
+            </div>
+          </div>
 
-        <div class="stats-row" aria-label="Study statistics">
-          <div class="stat-box"><span class="stat-icon stat-blue" aria-hidden="true">◷</span><div><p class="stat-label">TODAY'S FOCUS</p><p id="daily-time" class="stat-value">0m</p></div></div>
-          <div class="stat-divider" aria-hidden="true"></div>
-          <div class="stat-box"><span class="stat-icon stat-green" aria-hidden="true">✦</span><div><p class="stat-label">SESSION STATE</p><p id="session-state" class="stat-value">Ready</p></div></div>
-        </div>
-      </section>
+          <div class="timer-controls" role="group" aria-label="Timer controls">
+            <button class="button button-primary" id="timer-start" type="button"><span aria-hidden="true">▶</span> Start focus</button>
+            <button class="button button-secondary" id="timer-pause" type="button" disabled><span aria-hidden="true">Ⅱ</span> Pause</button>
+            <button class="button button-secondary" id="timer-resume" type="button" disabled><span aria-hidden="true">▶</span> Resume</button>
+            <button class="button button-quiet" id="timer-stop" type="button" disabled><span aria-hidden="true">■</span> Stop</button>
+          </div>
+
+          <div class="stats-row" aria-label="Study statistics">
+            <div class="stat-box"><span class="stat-icon stat-blue" aria-hidden="true">◷</span><div><p class="stat-label">TODAY'S FOCUS</p><p id="daily-time" class="stat-value">0m</p></div></div>
+            <div class="stat-divider" aria-hidden="true"></div>
+            <div class="stat-box"><span class="stat-icon stat-green" aria-hidden="true">✦</span><div><p class="stat-label">SESSION STATE</p><p id="session-state" class="stat-value">Ready</p></div></div>
+          </div>
+        </section>
+
+        <section id="sessions-card" class="card sessions-card is-collapsed" aria-labelledby="sessions-heading">
+          <button id="sessions-toggle" class="card-heading sessions-heading sessions-toggle" type="button" aria-expanded="false" aria-controls="sessions-content">
+            <span class="heading-icon sessions-icon" aria-hidden="true">◴</span>
+            <span class="sessions-title-wrap"><span class="eyebrow">YOUR PROGRESS TODAY</span><span id="sessions-heading" class="sessions-title" role="heading" aria-level="2">Today's Sessions</span></span>
+            <span id="sessions-count" class="count-badge">0</span>
+            <span class="sessions-chevron" aria-hidden="true"></span>
+          </button>
+          <div id="sessions-content" class="sessions-content" inert>
+            <div class="sessions-content-inner">
+              <p id="sessions-loading" class="sessions-message" role="status">Loading today's sessions…</p>
+              <div id="sessions-empty" class="empty-state" hidden>
+                <div class="empty-illustration" aria-hidden="true"><span>◷</span></div>
+                <p class="empty-title">No sessions yet</p>
+                <p class="empty-copy">Start the timer when you're ready to focus.</p>
+              </div>
+              <div id="sessions-list" class="session-list" aria-live="polite" aria-label="Today's study sessions"></div>
+              <div id="sessions-error" class="inline-error" role="alert" hidden></div>
+              <button id="sessions-retry" class="button button-secondary sessions-retry" type="button" hidden>Retry</button>
+            </div>
+          </div>
+        </section>
+      </div>
 
       <section class="card checklist-card" aria-labelledby="checklist-heading">
         <div class="card-heading checklist-heading">

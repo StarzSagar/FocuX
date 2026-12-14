@@ -117,6 +117,144 @@ class TimerApiTests(unittest.TestCase):
         self.assertEqual((state["status"], state["accumulated_seconds"], state["current_focus_seconds"]), ("paused", 5, 5))
         self.assertEqual(self.client.get("/api/timer/history?limit=9999").status_code, 400)
 
+    def test_sessions_for_date_split_completed_session_at_reporting_midnight(self):
+        start = datetime(2026, 11, 14, 18, 0, tzinfo=timezone.utc)
+        stop = datetime(2026, 11, 14, 20, 0, tzinfo=timezone.utc)
+        with patch.object(timer_service, "_get_now", return_value=start):
+            started = self.client.post("/api/timer/start").get_json()["session"]
+        with patch.object(timer_service, "_get_now", return_value=stop):
+            self.client.post("/api/timer/stop")
+
+        first_day = self.client.get("/api/timer/sessions?date=2026-11-14").get_json()["sessions"]
+        second_day = self.client.get("/api/timer/sessions?date=2026-11-15").get_json()["sessions"]
+        self.assertEqual(len(first_day), 1)
+        self.assertEqual(len(second_day), 1)
+        self.assertEqual((first_day[0]["id"], second_day[0]["id"]), (started["id"], started["id"]))
+        self.assertEqual((first_day[0]["contribution_seconds"], second_day[0]["contribution_seconds"]), (1800, 5400))
+        self.assertEqual((first_day[0]["full_session_seconds"], second_day[0]["full_session_seconds"]), (7200, 7200))
+        self.assertEqual(first_day[0]["name"], "Untitled session")
+        self.assertEqual(first_day[0]["status"], "stopped")
+        with database_connection(TestConfig.DATABASE_PATH) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM study_sessions").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT count(*) FROM study_session_segments").fetchone()[0], 1)
+
+    def test_sessions_for_date_include_live_active_segment_clipped_per_day(self):
+        start = datetime(2026, 11, 14, 18, 0, tzinfo=timezone.utc)
+        now = datetime(2026, 11, 14, 19, 0, tzinfo=timezone.utc)
+        with patch.object(timer_service, "_get_now", return_value=start):
+            started = self.client.post("/api/timer/start").get_json()["session"]
+        with patch.object(timer_service, "_get_now", return_value=now):
+            first_day = self.client.get("/api/timer/sessions?date=2026-11-14").get_json()["sessions"]
+            second_day = self.client.get("/api/timer/sessions?date=2026-11-15").get_json()["sessions"]
+
+        self.assertEqual((first_day[0]["id"], second_day[0]["id"]), (started["id"], started["id"]))
+        self.assertEqual((first_day[0]["contribution_seconds"], second_day[0]["contribution_seconds"]), (1800, 1800))
+        self.assertEqual((first_day[0]["full_session_seconds"], second_day[0]["full_session_seconds"]), (3600, 3600))
+        self.assertEqual((first_day[0]["status"], second_day[0]["status"]), ("active", "active"))
+        with database_connection(TestConfig.DATABASE_PATH) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM study_session_segments").fetchone()[0], 0)
+
+    def test_paused_session_listing_excludes_paused_time(self):
+        start = datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)
+        paused_at = datetime(2026, 12, 5, 10, 0, 10, tzinfo=timezone.utc)
+        listed_at = datetime(2026, 12, 5, 11, 0, tzinfo=timezone.utc)
+        with patch.object(timer_service, "_get_now", return_value=start):
+            self.client.post("/api/timer/start")
+        with patch.object(timer_service, "_get_now", return_value=paused_at):
+            self.client.post("/api/timer/pause")
+        with patch.object(timer_service, "_get_now", return_value=listed_at):
+            sessions = self.client.get("/api/timer/sessions?date=2026-12-05").get_json()["sessions"]
+        self.assertEqual(len(sessions), 1)
+        self.assertEqual((sessions[0]["status"], sessions[0]["contribution_seconds"], sessions[0]["full_session_seconds"]), ("paused", 10, 10))
+
+    def test_session_rename_validation_preserves_session_and_segment_data(self):
+        start = datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)
+        stop = datetime(2026, 12, 5, 10, 0, 10, tzinfo=timezone.utc)
+        with patch.object(timer_service, "_get_now", return_value=start):
+            session_id = self.client.post("/api/timer/start").get_json()["session"]["id"]
+        with patch.object(timer_service, "_get_now", return_value=stop):
+            self.client.post("/api/timer/stop")
+        with database_connection(TestConfig.DATABASE_PATH) as db:
+            before = tuple(db.execute(
+                "SELECT started_at,stopped_at,created_at,updated_at,accumulated_seconds "
+                "FROM study_sessions WHERE id=?",
+                (session_id,),
+            ).fetchone())
+            segments_before = [tuple(row) for row in db.execute(
+                "SELECT started_at,ended_at,duration_seconds FROM study_session_segments WHERE session_id=?",
+                (session_id,),
+            )]
+
+        renamed = self.client.patch(f"/api/timer/sessions/{session_id}", json={"name": "  Mathematics - Calculus  "})
+        self.assertEqual(renamed.status_code, 200)
+        self.assertEqual(renamed.get_json()["session"]["name"], "Mathematics - Calculus")
+        for invalid_name in ("", "   \t\n"):
+            self.assertEqual(self.client.patch(f"/api/timer/sessions/{session_id}", json={"name": invalid_name}).status_code, 400)
+        self.assertEqual(self.client.patch(f"/api/timer/sessions/{session_id}", json={"other": "name"}).status_code, 400)
+        with database_connection(TestConfig.DATABASE_PATH) as db:
+            after = tuple(db.execute(
+                "SELECT started_at,stopped_at,created_at,updated_at,accumulated_seconds "
+                "FROM study_sessions WHERE id=?",
+                (session_id,),
+            ).fetchone())
+            segments_after = [tuple(row) for row in db.execute(
+                "SELECT started_at,ended_at,duration_seconds FROM study_session_segments WHERE session_id=?",
+                (session_id,),
+            )]
+        self.assertEqual(after, before)
+        self.assertEqual(segments_after, segments_before)
+
+    def test_session_missing_and_delete_rules_and_segment_cascade(self):
+        self.assertEqual(self.client.patch("/api/timer/sessions/999", json={"name": "Missing"}).status_code, 404)
+        self.assertEqual(self.client.delete("/api/timer/sessions/999").status_code, 404)
+
+        with patch.object(timer_service, "_get_now", return_value=self.instant(0)):
+            active_id = self.client.post("/api/timer/start").get_json()["session"]["id"]
+        self.assertEqual(self.client.delete(f"/api/timer/sessions/{active_id}").status_code, 409)
+        with patch.object(timer_service, "_get_now", return_value=self.instant(10)):
+            self.client.post("/api/timer/pause")
+        self.assertEqual(self.client.delete(f"/api/timer/sessions/{active_id}").status_code, 409)
+        with patch.object(timer_service, "_get_now", return_value=self.instant(20)):
+            self.client.post("/api/timer/stop")
+        with database_connection(TestConfig.DATABASE_PATH) as db:
+            self.assertEqual(db.execute(
+                "SELECT count(*) FROM study_session_segments WHERE session_id=?",
+                (active_id,),
+            ).fetchone()[0], 1)
+
+        deleted = self.client.delete(f"/api/timer/sessions/{active_id}")
+        self.assertEqual(deleted.status_code, 200)
+        self.assertEqual(deleted.get_json()["deleted_id"], active_id)
+        with database_connection(TestConfig.DATABASE_PATH) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM study_sessions WHERE id=?", (active_id,)).fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM study_session_segments WHERE session_id=?", (active_id,)).fetchone()[0], 0)
+
+    def test_legacy_sessions_are_listed_as_unattributed(self):
+        timestamp = "2026-11-14T18:30:00.000Z"
+        with database_connection(TestConfig.DATABASE_PATH) as db:
+            cursor = db.execute(
+                "INSERT INTO study_sessions(status,started_at,stopped_at,accumulated_seconds,created_at,updated_at) "
+                "VALUES('stopped',?,? ,3600,?,?)",
+                (timestamp, "2026-11-14T19:30:00.000Z", timestamp, "2026-11-14T19:30:00.000Z"),
+            )
+            session_id = cursor.lastrowid
+        sessions = self.client.get("/api/timer/sessions?date=2026-11-15").get_json()["sessions"]
+        self.assertEqual(len(sessions), 1)
+        self.assertEqual(sessions[0]["id"], session_id)
+        self.assertTrue(sessions[0]["legacy_unattributed"])
+        self.assertIsNone(sessions[0]["contribution_seconds"])
+        self.assertIsNone(sessions[0]["full_session_seconds"])
+
+    def test_sessions_endpoint_rejects_missing_or_invalid_reporting_date(self):
+        for path in (
+            "/api/timer/sessions",
+            "/api/timer/sessions?date=2026-02-30",
+            "/api/timer/sessions?date=2026-2-3",
+            "/api/timer/sessions?date=9999-12-31",
+        ):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 400, path)
+
     def test_active_and_paused_sessions_recover_after_app_recreation(self):
         with patch.object(timer_service, "_get_now", return_value=self.instant(0)):
             started = self.client.post("/api/timer/start").get_json()["session"]

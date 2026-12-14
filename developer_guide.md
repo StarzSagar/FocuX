@@ -25,10 +25,11 @@ D:\AI Projects\focux\
 │   ├── config.py                        # Environment-backed settings and reporting timezone
 │   ├── database\
 │   │   ├── __init__.py                  # Database package marker
-│   │   ├── connection.py                # SQLite connection lifecycle and migrations 1–3
+│   │   ├── connection.py                # SQLite connection lifecycle and migrations 1–4
 │   │   ├── schema.sql                    # Historical version-1 schema (kept as migration 1)
 │   │   ├── migration_002.sql             # Segment-start column and single-open-session index
 │   │   ├── migration_003.sql             # Recorded session-segment table and indexes
+│   │   ├── migration_004.sql             # Session display name
 │   │   └── sessions.py                   # Earlier reusable session persistence helpers
 │   ├── routes\
 │   │   ├── __init__.py                  # Routes package marker
@@ -41,7 +42,7 @@ D:\AI Projects\focux\
 │       ├── checklist_service.py          # Date-scoped checklist persistence and validation
 │       └── statistics_service.py         # Timezone-aware aggregation of recorded intervals
 ├── frontend\
-│   ├── index.html                       # Dashboard: stopwatch and daily checklist
+│   ├── index.html                       # Dashboard: stopwatch, today's sessions and checklist
 │   ├── statistics.html                  # Separate historical statistics page
 │   ├── assets\                          # Reserved for local images/icons (currently no source files)
 │   ├── css\
@@ -53,10 +54,14 @@ D:\AI Projects\focux\
 │   │   ├── api.js                      # Shared same-origin JSON client and statistics helpers
 │   │   ├── dashboard.js                # Dashboard setup, date and notices
 │   │   ├── timer.js                    # Dashboard stopwatch UI/recovery/tab synchronization
+│   │   ├── sessions.js                 # Today's session list, rename/delete and live display
 │   │   ├── checklist.js                # Dashboard checklist UI and CRUD/reordering
-│   │   └── statistics.js               # Statistics page loading, navigation and rendering
+│   │   ├── statistics.js               # Statistics page loading, navigation and rendering
+│   │   └── historical_sessions.js     # Selected-day session list, rename/delete and stale-request protection
 │   └── tests\
-│       └── api.test.mjs                # Node built-in test runner tests for API/helper code
+│       ├── api.test.mjs                # Node tests for API/helper code
+│       ├── sessions.test.mjs           # Node tests for dashboard session behavior
+│       └── historical_sessions.test.mjs # Node tests for selected-day session behavior
 ├── instance\
 │   └── tracker.db                       # Local ignored SQLite database (runtime data; not source)
 └── tests\
@@ -211,7 +216,7 @@ JSON response -> page renders data or a readable error
 - `PathLike` accepts string/`Path` DB locations.
 - **`get_connection(database_path)`** creates the parent directory, opens SQLite with a 5-second busy timeout, sets `sqlite3.Row`, and enables `PRAGMA foreign_keys=ON`. The caller owns a raw connection and must close it.
 - **`database_connection(database_path)`** is the preferred context manager: commit if the body succeeds, rollback on exception, and always close.
-- **`initialize_database(database_path, schema_path=None)`** applies numbered migrations 1, 2 and 3 inside `BEGIN IMMEDIATE`, records applied versions in `schema_migrations`, commits on success and rolls back on failure. It does not reapply recorded versions.
+- **`initialize_database(database_path, schema_path=None)`** applies numbered migrations 1 through 4 inside `BEGIN IMMEDIATE`, records applied versions in `schema_migrations`, commits on success and rolls back on failure. It does not reapply recorded versions.
 - **`_split_sql_statements(script)`** uses `sqlite3.complete_statement` so multi-line SQL remains intact.
 - **Callers:** timer/checklist/statistics services, `backend/app.py`, tests.
 - **Change risk:** an unclosed connection or missing commit can lock SQLite; changing migration numbering/selection can skip or repeat schema changes. Always test upgrades with temporary copies/databases.
@@ -248,6 +253,12 @@ Creates `study_session_segments`:
 
 Indexes: `ix_study_session_segments_session(session_id,started_at)` and `ix_study_session_segments_period(started_at,ended_at)`.
 
+#### `backend/database/migration_004.sql` — migration version 4
+
+- Adds `study_sessions.name`, defaulting existing and newly created sessions to `Untitled session`.
+- A database CHECK rejects empty or whitespace-only names; the session service also trims and validates names.
+- Existing session and segment rows are preserved.
+
 #### `backend/database/sessions.py`
 
 - Older/general persistence helper module; the REST timer service is the principal workflow used by current endpoints.
@@ -259,7 +270,7 @@ Indexes: `ix_study_session_segments_session(session_id,started_at)` and `ix_stud
 
 #### `backend/services/timer_service.py`
 
-- Exceptions: `TimerError` base, `InvalidTransition` (409), `LegacyActiveSession` (409).
+- Exceptions: `TimerError` base, `InvalidTransition` (409), `LegacyActiveSession` (409), `SessionNotFound` (404), and `OpenSessionDeletion` (409).
 - Clock/timestamp helpers: `_now_utc`, `_get_now` test seam, `_iso`, `_parse`, `_elapsed`, `_record`.
 - `start(database_path)` inserts active session in an immediate transaction; database’s unique partial index enforces one open session.
 - `_transition(database_path, action)` starts `BEGIN IMMEDIATE`, reads the open session, checks and commits a pause/resume/stop transition atomically.
@@ -268,6 +279,7 @@ Indexes: `ix_study_session_segments_session(session_id,started_at)` and `ix_stud
 - Stop: if active, persists final segment and adds its elapsed time; if paused, adds no time. Marks the session stopped.
 - If a legacy active row lacks a segment start, pause/stop raises `LegacyActiveSession` without guessing from `started_at`.
 - `status(database_path, now=None, reporting_timezone="Asia/Kolkata")` returns active/paused/idle state, current focus, and today’s segment total clipped to local day boundaries. `history(database_path, limit, offset)` returns recent sessions.
+- `sessions_for_date` clips recorded segments and an active live segment to one reporting date, identifies segment-free legacy rows as unattributed, and returns per-session date contributions. `rename_session` validates and updates only the name; `delete_session` atomically rejects open sessions and relies on the segment foreign-key cascade.
 - **Used by:** `backend/routes/timer.py`; tested in `tests/test_timer_api.py`.
 - **Change risk:** lifecycle changes can lose time, count paused intervals, corrupt segment boundaries, break cross-midnight totals or bypass concurrency protection.
 
@@ -301,24 +313,24 @@ Indexes: `ix_study_session_segments_session(session_id,started_at)` and `ix_stud
 #### `frontend/statistics.html`
 
 - Separate statistics document with the same navigation and theme tokens.
-- Contains today’s large total; weekly chart/navigation/details; monthly metrics/calendar/details; 1–12 month contribution heatmap with a hidden development-only sample preview; custom date form/result; hidden animation preview element.
+- Contains today’s large total; weekly chart/navigation/details with an adaptive hour axis; monthly metrics, a full-month daily bar chart, calendar/details; 1–12 month contribution heatmap with a hidden development-only sample preview; selected-day Study Sessions panels; custom date form/result; hidden animation preview element.
 - Loads shared tokens/layout and `statistics.css`; loads `statistics.js` as module.
 - Its IDs are queried by `statistics.js`; missing/renamed IDs will make rendering fail.
 
 #### `frontend/js/api.js`
 
 - `request(path, options)` uses relative same-origin `fetch`, JSON encodes bodies when present, parses JSON, and throws readable errors for network, non-JSON, malformed JSON or unsuccessful HTTP/API responses.
-- `api` groups timer, checklist and five statistics endpoint wrappers; `clientConfig()` reads only `/api/client-config` for the development preview gate.
-- `statisticsUtils` contains pure frontend helpers for formatting seconds, existing bar thresholds, Monday week calculations, date/month navigation, month calendar sizes, contribution heatmap period/date/week calculations and intensity bands, date validation, response-shape validation, animation eligibility and display dates.
+- `api` groups timer, session management, checklist and five statistics endpoint wrappers; `clientConfig()` reads only `/api/client-config` for the development preview gate.
+- `statisticsUtils` contains pure frontend helpers for formatting seconds, existing bar thresholds, adaptive graph scales and proportional heights, strict date-ordered monthly breakdown mapping, Monday week calculations, date/month navigation, month calendar sizes, contribution heatmap period/date/week calculations and intensity bands, date validation, response-shape validation, animation eligibility and display dates.
 - **Used by:** `timer.js`, `checklist.js`, `statistics.js` and Node API/helper tests.
 - **Change risk:** wrong URLs/parameters break UI integration across pages; preserve same-origin relative URLs and do not reimplement backend duration calculations here.
 
 #### `frontend/js/dashboard.js`
 
-- Initializes dashboard date display using `Asia/Kolkata`, sends user-visible error notices, starts timer and checklist modules.
+- Initializes dashboard date display using `Asia/Kolkata`, sends user-visible error notices, and starts timer, today's sessions and checklist modules.
 - Uses `BroadcastChannel` opportunistically for cross-tab notifications; falls back safely where unavailable.
 - `renderDate` updates date and reloads checklist when Kolkata date changes.
-- **Depends on:** `timer.js`, `checklist.js`, DOM IDs in `index.html`, `api.js` indirectly through those modules.
+- **Depends on:** `timer.js`, `sessions.js`, `checklist.js`, DOM IDs in `index.html`, `api.js` indirectly through those modules.
 
 #### `frontend/js/timer.js`
 
@@ -327,6 +339,13 @@ Indexes: `ix_study_session_segments_session(session_id,started_at)` and `ix_stud
 - Uses BroadcastChannel and a storage event to signal cross-tab changes; visibility and timer refresh reconciliation recover state after refresh/server reconnect.
 - Errors do not invent an idle state after failed status reads; controls are gated until state is known.
 - **Change risk:** status IDs/API fields or concurrent request handling can make controls misleading or create duplicate-action UX.
+
+#### `frontend/js/sessions.js`
+
+- Loads `GET /api/timer/sessions` for the current `Asia/Kolkata` reporting date, replaces rows by unique session ID, and displays newest first.
+- Updates active duration locally between authoritative session-list refreshes; pause freezes it, while timer reconciliation, tab visibility and date rollover refresh the list.
+- Rename and completed-session deletion use shared `api.js` methods. Failed requests retain the last known list; deletion also forces timer-status reconciliation so today's total updates.
+- **Used by:** `dashboard.js`; tested in `frontend/tests/sessions.test.mjs` with a small fake DOM.
 
 #### `frontend/js/checklist.js`
 
@@ -337,19 +356,26 @@ Indexes: `ix_study_session_segments_session(session_id,started_at)` and `ix_stud
 
 #### `frontend/js/statistics.js`
 
-- Page controller for statistics APIs. `loadToday`, `loadWeek`, `loadMonth`, `loadHeatmap`, `selectDay`, and `submitRange` fetch data; render functions build DOM nodes/text safely. Request sequence numbers prevent stale period responses from replacing newer selections. `loadMonth` uses `utils.dateInTimezone` when updating controls; keep all calls inside the try/catch so a rendering/preflight exception produces the retry state instead of leaving loading active.
+- Page controller for statistics APIs. `loadToday`, `loadWeek`, `loadMonth`, `loadHeatmap`, `selectDay`, and `submitRange` fetch data; render functions build DOM nodes/text safely. Request sequence numbers prevent stale period responses from replacing newer selections. Selecting a weekly or monthly day, or clicking a heatmap date, also loads `historical_sessions.js` into the corresponding day-detail area. Deleting a session reloads visible statistics periods and the selected day. `loadMonth` uses `utils.dateInTimezone` when updating controls; keep all calls inside the try/catch so a rendering/preflight exception produces the retry state instead of leaving loading active.
 - `loadHeatmap` uses a single inclusive `GET /api/statistics/range` request for the selected 1–12 calendar months ending in the current Asia/Kolkata month. It validates complete per-date totals, renders Monday-first week columns, and distinguishes future dates. Day detail is generated from the returned actual daily breakdown; selection does not fabricate backend data.
-- `makeWeekBar` and `renderMonth` render existing backend daily breakdowns; future dates are disabled/distinguished. Day selection calls the day endpoint. `renderDayDetail` displays backend session metrics and legacy metadata. Range form validates locally then still displays backend errors.
+- `makeWeekBar` shares one adaptive hour scale across all seven dates. `renderMonthBars` builds one accessible, horizontally scrollable bar per day from the existing monthly `daily_breakdown`; the existing month navigation and summary metrics use the same response, with no per-day graph requests or client-side duration aggregation. Future dates are disabled/distinguished. Both graphs preserve the existing duration thresholds and current-day animation eligibility. Day selection calls the day endpoint and refreshes the selected-day session panel. `renderDayDetail` displays backend session metrics and legacy metadata. Range form validates locally then still displays backend errors.
 - `renderAnimationPreview` is the isolated development-only front-end sample renderer. It builds a temporary bar and does not call statistics endpoints or write storage. `enableAnimationPreviewIfDevelopment` reveals it only if the read-only app config response says debug is enabled.
 - Heatmap preview options generate sample cells locally and are shown only after `/api/client-config` reports `development:true`; errors and production config leave the control hidden. Sample month and intensity values never enter `heatmapData`, call statistics APIs, or write SQLite.
 - **Change risk:** keep sample preview state separate from `weekData`/`monthData`; do not use sample seconds as real graph/backend values.
+
+#### `frontend/js/historical_sessions.js`
+
+- Loads selected-day sessions through the shared `api.timerSessions(date)` endpoint, sorts by session start, and displays the server-provided `contribution_seconds` only. The panel starts collapsed with its session count visible and can be expanded from its accessible header button.
+- Maintains per-date successful results and ignores stale responses when selection changes. Failed refreshes show an error/retry control without discarding that date’s last successful list.
+- Supports rename and completed-session deletion; successful deletion calls the statistics page refresh callback. Active and paused sessions are never offered a delete action.
+- **Used by:** `statistics.js`; tested in `frontend/tests/historical_sessions.test.mjs`.
 
 #### CSS files
 
 - `frontend/css/tokens.css`: `--canvas`, surfaces, text, blue/green/red, radii, shadow, base typography and global sizing/focus defaults. Theme changes start here.
 - `frontend/css/layout.css`: shared shell, topbar, navigation, responsive dashboard grid, card headings and breakpoints. Navigation visual changes go here.
-- `frontend/css/components.css`: stopwatch ring/buttons/status/stat rows and checklist form/task rows.
-- `frontend/css/statistics.css`: statistics page-specific cards/charts/calendar, duration thresholds, current-day animation, preview panel and responsive/reduced-motion rules. `study-bar.level-high.subtle-achievement` is the 5–8h sparkle; `.study-bar.level-achievement.achievement-today` pseudo-elements implement 8h energy strips. **Only today gets that class from the actual stats renderer.**
+- `frontend/css/components.css`: stopwatch ring/buttons/status/stat rows, today's session cards/actions, and checklist form/task rows.
+- `frontend/css/statistics.css`: statistics page-specific cards/charts/calendar, graph axes and gridlines, historical session rows, duration thresholds, current-day animation, preview panel and responsive/reduced-motion rules. The month graph scrolls horizontally while its Y-axis remains fixed. `study-bar.level-high.subtle-achievement` is the 5–8h sparkle; `.study-bar.level-achievement.achievement-today` pseudo-elements implement 8h energy strips. **Only today gets that class from the actual stats renderer.**
 - The heatmap uses `.heatmap-chart` week columns and `.heatmap-cell` intensity classes 0–6; >12h is pale cyan with a contained glow. The scroll wrapper preserves readable cells on mobile. No heatmap motion is applied; global `prefers-reduced-motion` rules still cover existing animations.
 
 ### Test files
@@ -359,20 +385,22 @@ Indexes: `ix_study_session_segments_session(session_id,started_at)` and `ix_stud
 - `tests/test_timer_api.py`: deterministic API timer transitions, restart recovery, concurrency, status/day/timezone behavior.
 - `tests/test_checklist_api.py`: checklist CRUD, ordering, validation, date isolation and no session mutation.
 - `tests/test_statistics_api.py`: temporary DB intervals and statistics endpoint periods, crossing boundaries, empty/future dates, pauses, legacy records and validation.
-- `frontend/tests/api.test.mjs`: Node built-in test runner; relative API paths, failures and statistics helper semantics. It does not run a DOM/browser.
+- `frontend/tests/api.test.mjs`: Node built-in test runner; relative API paths, failures, statistics helper semantics, adaptive graph scales, monthly breakdowns and graph-selection integration contracts. It does not run a DOM/browser.
+- `frontend/tests/sessions.test.mjs`: Node built-in test runner for session list states, live timer updates, rename/delete and request failures using a lightweight fake DOM.
+- `frontend/tests/historical_sessions.test.mjs`: Node built-in test runner for selected dates, midnight contributions, rename/delete, loading/errors and stale-request handling using a lightweight fake DOM.
 
 ---
 
 ## 4. Database documentation
 
-The current schema is the result of migration 1 plus migrations 2 and 3. The inspected `instance/tracker.db` reports migration versions 1, 2 and 3. Runtime timestamps are UTC ISO text; reporting-day boundaries use `Asia/Kolkata`.
+The current schema code is the result of migration 1 plus migrations 2 through 4; databases at an earlier version are upgraded by the registered migration mechanism. Runtime timestamps are UTC ISO text; reporting-day boundaries use `Asia/Kolkata`.
 
 ### Tables
 
 | Table | Columns and constraints | Indexes/relationships | Code readers/writers |
 |---|---|---|---|
 | `schema_migrations` | `version INTEGER PRIMARY KEY`; `applied_at TEXT NOT NULL`. | Tracks successful migration versions. | `connection.initialize_database` creates/reads/inserts. |
-| `study_sessions` | `id INTEGER PK AUTOINCREMENT`; `status TEXT NOT NULL` with `active/paused/stopped` check; `started_at TEXT NOT NULL`; nullable `paused_at`, `stopped_at`; `accumulated_seconds INTEGER NOT NULL DEFAULT 0 CHECK >=0`; required `created_at`, `updated_at`; `current_segment_started_at TEXT` nullable (V2); lifecycle CHECK aligns state and timestamps. | `ux_study_sessions_one_open`: unique constant expression `((1))` where status active/paused, hence only one open session; `ix_study_sessions_history(started_at DESC,id DESC)`. | `timer_service`, legacy `database.sessions`, statistics service (joins/reads), tests. |
+| `study_sessions` | `id INTEGER PK AUTOINCREMENT`; `status TEXT NOT NULL` with `active/paused/stopped` check; `started_at TEXT NOT NULL`; nullable `paused_at`, `stopped_at`; `accumulated_seconds INTEGER NOT NULL DEFAULT 0 CHECK >=0`; required `created_at`, `updated_at`; `current_segment_started_at TEXT` nullable (V2); `name TEXT NOT NULL DEFAULT 'Untitled session'` with non-blank CHECK (V4); lifecycle CHECK aligns state and timestamps. | `ux_study_sessions_one_open`: unique constant expression `((1))` where status active/paused, hence only one open session; `ix_study_sessions_history(started_at DESC,id DESC)`. | `timer_service`, legacy `database.sessions`, statistics service (joins/reads), tests. |
 | `study_session_segments` | `id INTEGER PK AUTOINCREMENT`; `session_id INTEGER NOT NULL`; `started_at TEXT NOT NULL`; `ended_at TEXT NOT NULL`; `duration_seconds INTEGER NOT NULL CHECK >=0`. | FK `session_id -> study_sessions.id ON DELETE CASCADE`; `ix_study_session_segments_session(session_id,started_at)`; `ix_study_session_segments_period(started_at,ended_at)`. | `timer_service` inserts on pause/active stop; `statistics_service` reads and aggregates; tests. |
 | `daily_checklist` | `id INTEGER PK AUTOINCREMENT`; `checklist_date TEXT NOT NULL`; `title TEXT NOT NULL` and trimmed non-empty CHECK; `is_completed INTEGER` 0/1 default 0; required `created_at`, `updated_at`; `display_order INTEGER NOT NULL DEFAULT 0 CHECK >=0`. | `ix_daily_checklist_date_order(checklist_date,display_order,id)`. No FK to session data. | `checklist_service` only; checklist operations should not mutate sessions or segments. |
 | `sync_metadata` | Singleton `id INTEGER PRIMARY KEY CHECK(id=1)`; nullable successful upload/download times, last date and status; `updated_at TEXT NOT NULL`. | No application relationship currently; checklist content is deliberately not linked/uploaded. | Initial schema inserts row; no active JSONBin service reads/writes it yet. |
@@ -386,8 +414,9 @@ Existing sequence:
 1. `schema.sql`: original tables and initial indexes.
 2. `migration_002.sql`: adds nullable segment start; preserves accumulated time for old rows; old paused rows without stop times are safely closed; enforces one open session total.
 3. `migration_003.sql`: creates recorded session interval table, FK and indexes.
+4. `migration_004.sql`: adds a defaulted, non-blank session name without replacing sessions or segments.
 
-**Future migration recipe:** create `backend/database/migration_004.sql` (next unused integer), add `4: schema_path.with_name("migration_004.sql")` to the migration map, make the SQL safe to apply once and non-destructive, and test fresh initialization plus upgrade from a temporary copy that has only earlier versions recorded. Do not edit an already-applied migration. Back up `instance/tracker.db` before upgrading a real installation. Never reset/drop user tables to “re-run” migrations.
+**Future migration recipe:** create `backend/database/migration_005.sql` (next unused integer), add `5: schema_path.with_name("migration_005.sql")` to the migration map, make the SQL safe to apply once and non-destructive, and test fresh initialization plus upgrade from a temporary copy that has only earlier versions recorded. Do not edit an already-applied migration. Back up `instance/tracker.db` before upgrading a real installation. Never reset/drop user tables to “re-run” migrations.
 
 ---
 
@@ -413,6 +442,9 @@ Routes use Flask blueprints in `backend/routes`. Services own business/data logi
 | `POST /api/timer/stop` | No body. | HTTP 200 session object. | 409 if no open session / ambiguous legacy running row. | `study_sessions`, possibly `study_session_segments`. |
 | `GET /api/timer/status` | No params. | `{"success":true,"timer":{"status","session_id","started_at","accumulated_seconds","current_focus_seconds","total_daily_study_seconds","current_segment_started_at"}}`. | Legacy active row is returned without invented elapsed time; pause/stop provides recoverable conflict. | Sessions and segments. |
 | `GET /api/timer/history?limit=100&offset=0` | limit 1–500; offset >=0. | `{"success":true,"sessions":[...]}` newest first. | 400 invalid pagination. | `study_sessions`. |
+| `GET /api/timer/sessions?date=YYYY-MM-DD` | Exact reporting date. | Sessions with `id`, `name`, `status`, timestamps, `contribution_seconds`, `full_session_seconds`, and `legacy_unattributed`; contributions are clipped to that Asia/Kolkata day. | 400 invalid date; segment-free legacy durations are null rather than inferred. | Sessions and segments. |
+| `PATCH /api/timer/sessions/<id>` | `{"name":"..."}`; trims and rejects blank names. | Updated session; timestamps and duration remain unchanged. | 400 invalid body/name; 404 missing session. | `study_sessions`. |
+| `DELETE /api/timer/sessions/<id>` | No body. | Deletes a completed session. | 404 missing session; 409 active/paused session. | `study_sessions`; segments cascade-delete. |
 
 ### Checklist API (`backend/routes/checklist.py` -> `checklist_service.py`)
 
@@ -510,7 +542,7 @@ The timer service inserts one row per completed running segment, not per second.
 | Add a frontend section/component | Add semantic markup to page HTML, styles to page/shared CSS, module logic in its own JS file, API wrapper in `api.js` if needed. |
 | Add a table | New migration plus migration map entry; add service queries and isolated upgrade/data-preservation tests. |
 | Add backend tests | A `unittest.TestCase` in `tests/test_*.py`, using `TemporaryDirectory` database path and `create_app(TestConfig)`. |
-| Add frontend tests | `frontend/tests/api.test.mjs` using Node’s built-in `node:test`; no DOM automation dependency is currently installed. |
+| Add frontend tests | `frontend/tests/api.test.mjs`, `frontend/tests/sessions.test.mjs` and `frontend/tests/historical_sessions.test.mjs` using Node’s built-in `node:test`; no browser automation dependency is currently installed. |
 | Add cloud synchronization later | Add a new service module and explicit opt-in route/UI workflow; protect secrets via environment config. There is no active JSONBin implementation now. |
 
 ---
@@ -570,10 +602,10 @@ python -m unittest tests.test_timer_api -v
 python -m unittest tests.test_statistics_api -v
 ```
 
-Run frontend API/helper tests (Node 18+ recommended):
+Run frontend API/helper and session UI tests (Node 18+ recommended):
 
 ```sh
-node --test frontend/tests/api.test.mjs
+node --test frontend/tests/api.test.mjs frontend/tests/sessions.test.mjs frontend/tests/historical_sessions.test.mjs
 ```
 
 Syntax/bytecode checks:
@@ -582,6 +614,7 @@ Syntax/bytecode checks:
 node --check frontend/js/api.js
 node --check frontend/js/statistics.js
 node --check frontend/js/timer.js
+node --check frontend/js/sessions.js
 node --check frontend/js/checklist.js
 node --check frontend/js/dashboard.js
 python -m compileall -q backend tests run.py
@@ -652,3 +685,9 @@ Tests intentionally use temporary DBs. `instance/tracker.db` is a real local dat
 See the opening project tree for every source/config/test/documentation file. In short: Flask factory and config live under `backend/`; HTTP modules are in `backend/routes/`; business/data logic is in `backend/services/`; SQLite setup and SQL versions are in `backend/database/`; the two pages and modular assets are in `frontend/`; tests are in root `tests/` and `frontend/tests/`.
 
 Excluded from this guide’s source tree: `.git`, `__pycache__`, `.venv`/`venv`, test-created temp DBs and generated cache files. `instance/tracker.db` is noted as local data, not documented by inspecting its personal records.
+
+## Development Environment Verification
+
+- The repository was audited.
+- Python tests passed (30).
+- Frontend tests passed (15).

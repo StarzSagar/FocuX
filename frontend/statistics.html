@@ -57,9 +57,15 @@
         <div><span class="metric-label">WEEK TOTAL</span><strong id="week-total">—</strong></div>
         <div><span class="metric-label">DAILY AVERAGE</span><strong id="week-average">—</strong></div>
       </div>
-      <p class="visual-key"><span class="visual-swatch"></span>Bar height compares each day with this week’s highest study day.</p>
+      <p class="visual-key"><span class="visual-swatch"></span>Bar heights share an hour scale across the selected week.</p>
       <div id="week-state" class="period-state" role="status" hidden></div>
-      <div id="week-chart" class="week-chart" role="group" aria-label="Daily study durations this week" aria-busy="true"></div>
+      <div class="week-graph-shell">
+        <div id="week-y-axis" class="graph-y-axis" role="img" aria-label="Weekly study duration scale"></div>
+        <div class="week-graph">
+          <div id="week-gridlines" class="graph-gridlines" aria-hidden="true"></div>
+          <div id="week-chart" class="week-chart" role="group" aria-label="Daily study durations this week" aria-busy="true"></div>
+        </div>
+      </div>
       <div class="chart-legend" aria-label="Study duration bar colours">
         <span><i class="swatch swatch-red"></i>Under 3h</span><span><i class="swatch swatch-yellow"></i>3–under 5h</span>
         <span><i class="swatch swatch-light-green"></i>5–under 8h</span><span><i class="swatch swatch-dark-green"></i>8h or more</span>
@@ -75,6 +81,7 @@
         <div id="preview-stage" class="preview-stage" aria-live="polite" hidden></div>
       </details>
       <div id="week-detail" class="day-detail" hidden></div>
+      <div id="week-session-detail" class="day-session-detail" hidden></div>
     </section>
 
     <section class="card period-card month-card" aria-labelledby="month-heading">
@@ -93,11 +100,23 @@
         <div><span class="metric-label">BEST STUDY DAY</span><strong id="month-best">—</strong></div>
         <div><span class="metric-label">COMPLETED SESSIONS</span><strong id="month-sessions">—</strong></div>
       </div>
-      <p class="visual-key"><span class="visual-swatch"></span>Bar height compares each day with this month’s highest study day.</p>
       <div id="month-state" class="period-state" role="status" hidden></div>
+      <h3 class="month-graph-heading">Daily study time</h3>
+      <p class="visual-key month-graph-key"><span class="visual-swatch"></span>Each bar shows one reporting day. Scroll horizontally to view the full month.</p>
+      <div class="month-graph-shell">
+        <div id="month-y-axis" class="graph-y-axis" role="img" aria-label="Monthly study duration scale"></div>
+        <div class="month-bar-scroll" tabindex="0" aria-label="Scrollable daily study bars for the selected month">
+          <div id="month-bar-chart" class="month-bar-chart" role="group" aria-label="Daily study durations this month" aria-busy="true">
+            <div id="month-gridlines" class="graph-gridlines" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+      <p id="month-bar-detail" class="month-bar-detail" role="status" aria-live="polite" hidden></p>
+      <p class="visual-key month-calendar-key"><span class="visual-swatch"></span>Calendar shading compares each day with this month’s highest study day.</p>
       <div class="calendar-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       <div id="month-chart" class="month-chart" role="group" aria-label="Daily study durations this month" aria-busy="true"></div>
       <div id="month-detail" class="day-detail" hidden></div>
+      <div id="month-session-detail" class="day-session-detail" hidden></div>
       <div class="heatmap-heading">
         <h3>Study contributions</h3>
         <label for="heatmap-months">History</label>
@@ -114,6 +133,7 @@
         <span>Less</span><i class="heat-level-0"></i><i class="heat-level-1"></i><i class="heat-level-2"></i><i class="heat-level-3"></i><i class="heat-level-4"></i><i class="heat-level-5"></i><i class="heat-level-6"></i><span>More</span>
       </div>
       <div id="heatmap-detail" class="heatmap-detail" role="status" aria-live="polite" hidden></div>
+      <div id="heatmap-session-detail" class="day-session-detail" hidden></div>
       <details id="heatmap-preview" class="animation-preview heatmap-preview" hidden>
         <summary>Heatmap Preview <span class="preview-badge">DEVELOPMENT ONLY · SAMPLE / DEMO</span></summary>
         <p>Temporary frontend-only samples. This data is never sent to the statistics API or written to SQLite.</p>
