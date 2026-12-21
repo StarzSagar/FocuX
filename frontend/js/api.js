@@ -240,10 +240,10 @@ export const statisticsUtils = {
     const values = Object.fromEntries(parts.filter((part) => part.type !== "literal").map(({ type, value }) => [type, value]));
     return `${values.year}-${values.month}-${values.day}`;
   },
-  isAchievementAnimated(seconds, day, today) { return day === today && seconds >= 28800; },
+  isAchievementAnimated(seconds) { return Number(seconds) >= 28800; },
   isSubtleAchievement(seconds) { return seconds >= 18000 && seconds < 28800; },
   animationClass(seconds, day, today) {
-    if (this.isAchievementAnimated(seconds, day, today)) return "achievement-today";
+    if (this.isAchievementAnimated(seconds, day, today)) return "achievement-awakened";
     if (this.isSubtleAchievement(seconds)) return "subtle-achievement";
     return "";
   },

@@ -48,8 +48,16 @@
 .study-bar.is-today.level-achievement { box-shadow: 0 0 20px rgba(91,229,152,.38), inset 0 0 16px rgba(232,255,239,.18); }
 .study-bar.level-high:not(.level-future)::after { position: absolute; top: -16%; left: 18%; width: 2px; height: 7px; border-radius: 50%; background: rgba(242,255,242,.85); box-shadow: 18px 22px 0 rgba(244,255,247,.7), 36px 9px 0 rgba(244,255,247,.55); content: ""; opacity: .68; animation: sparkle-drift 3.8s ease-in-out infinite alternate; }
 .study-bar.level-high.subtle-achievement::after { animation-duration: 5.4s; opacity: .42; }
-.study-bar.level-achievement.achievement-today:not(.level-future)::before { position: absolute; inset: 0 7%; z-index: 1; background: repeating-linear-gradient(to bottom, transparent 0 18px, rgba(0,175,255,.78) 19px, #00d9ff 20px, rgba(224,253,255,.98) 21px, #00afff 22px, rgba(0,121,255,.72) 23px, transparent 25px 32px); content: ""; filter: drop-shadow(0 0 3px rgba(0,175,255,.95)) drop-shadow(0 0 6px rgba(0,120,255,.56)); transform: translateY(100%); animation: awakened-rise 2.8s linear infinite; }
-.study-bar.level-achievement.achievement-today:not(.level-future)::after { position: absolute; inset: 0 12%; z-index: 2; background: repeating-linear-gradient(to bottom, transparent 0 25px, rgba(0,153,255,.8) 26px, #00bfff 27px, rgba(218,252,255,.96) 28px, #00d9ff 29px, rgba(0,112,255,.76) 30px, transparent 32px 43px); content: ""; filter: drop-shadow(0 0 3px rgba(0,174,255,.95)) drop-shadow(0 0 7px rgba(0,120,255,.62)); transform: translateY(100%); animation: awakened-rise 3.6s linear -1.8s infinite; }
+.study-bar.level-achievement.achievement-awakened:not(.level-future) {
+  border: 2px solid #168cff;
+  box-shadow:
+    0 0 7px 1px rgba(25, 159, 255, .95),
+    0 0 18px 4px rgba(0, 145, 255, .72),
+    0 0 30px 8px rgba(0, 106, 255, .32),
+    inset 0 0 12px rgba(80, 190, 255, .18);
+}
+.study-bar.level-achievement.achievement-awakened:not(.level-future)::before { position: absolute; inset: 0 7%; z-index: 1; background: repeating-linear-gradient(to bottom, transparent 0 18px, rgba(0,175,255,.78) 19px, #00d9ff 20px, rgba(224,253,255,.98) 21px, #00afff 22px, rgba(0,121,255,.72) 23px, transparent 25px 32px); content: ""; filter: drop-shadow(0 0 3px rgba(0,175,255,.95)) drop-shadow(0 0 6px rgba(0,120,255,.56)); transform: translateY(100%); animation: awakened-rise 2.8s linear infinite; }
+.study-bar.level-achievement.achievement-awakened:not(.level-future)::after { position: absolute; inset: 0 12%; z-index: 2; background: repeating-linear-gradient(to bottom, transparent 0 25px, rgba(0,153,255,.8) 26px, #00bfff 27px, rgba(218,252,255,.96) 28px, #00d9ff 29px, rgba(0,112,255,.76) 30px, transparent 32px 43px); content: ""; filter: drop-shadow(0 0 3px rgba(0,174,255,.95)) drop-shadow(0 0 7px rgba(0,120,255,.62)); transform: translateY(100%); animation: awakened-rise 3.6s linear -1.8s infinite; }
 .chart-day:hover .study-bar:not(.level-future) { filter: brightness(1.13); }
 .bar-value { position: absolute; bottom: calc(100% + 7px); left: 50%; width: max-content; max-width: 82px; transform: translateX(-50%); color: #c4cbd7; font-size: 9px; font-weight: 600; }
 .chart-label { color: var(--muted); font-size: 10px; font-weight: 600; }
@@ -92,7 +100,7 @@
 .month-day-time { position: relative; z-index: 1; color: #e3eaf3; font-size: 9px; font-weight: 600; }
 .month-day .study-bar { position: absolute; right: 0; bottom: 0; left: 0; width: 100%; border-radius: 0; opacity: .72; }
 .month-day .study-bar::before, .month-day .study-bar::after { display: none; }
-.month-day .study-bar.level-achievement.achievement-today::before, .month-day .study-bar.level-achievement.achievement-today::after { display: block; }
+.month-day .study-bar.level-achievement.achievement-awakened::before, .month-day .study-bar.level-achievement.achievement-awakened::after { display: block; }
 .month-day .study-bar.subtle-achievement::after { display: block; top: 0; left: 18%; width: 2px; height: 7px; border-radius: 50%; background: rgba(242,255,242,.85); box-shadow: 18px 22px 0 rgba(244,255,247,.7), 36px 9px 0 rgba(244,255,247,.55); content: ""; opacity: .42; animation: sparkle-drift 5.4s ease-in-out infinite alternate; }
 .heatmap-heading { display: flex; align-items: center; gap: 10px; margin-top: 26px; }
 .heatmap-heading h3 { margin: 0 auto 0 0; color: var(--text); font: 600 15px "Space Grotesk", sans-serif; }

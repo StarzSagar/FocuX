@@ -113,6 +113,21 @@ test("study level thresholds use exact three, five and eight hour boundaries", (
   assert.equal(statisticsUtils.level(28800), "achievement");
 });
 
+test("eight-hour Awakened Glow activates only by duration, for every date", () => {
+  assert.equal(statisticsUtils.isAchievementAnimated(28799), false);
+  assert.equal(statisticsUtils.isAchievementAnimated(28800), true);
+  assert.equal(statisticsUtils.isAchievementAnimated(29820), true);
+  assert.equal(statisticsUtils.isAchievementAnimated(43200), true);
+  assert.equal(statisticsUtils.animationClass(28799, "2026-12-21", "2026-12-21"), "subtle-achievement");
+  assert.equal(statisticsUtils.animationClass(28800, "2026-12-21", "2026-12-21"), "achievement-awakened");
+  assert.equal(statisticsUtils.animationClass(29820, "2026-12-20", "2026-12-21"), "achievement-awakened");
+  assert.equal(statisticsUtils.animationClass(28800, "2026-12-14", "2026-12-21"), "achievement-awakened");
+  assert.equal(statisticsUtils.makeBarModel(28800, "2026-12-20", "2026-12-21", 28800).animation, "achievement-awakened");
+  assert.equal(statisticsUtils.monthGraphBarModel(29820, "2026-12-21", "2026-12-21", 43200).animation, "achievement-awakened");
+  assert.equal(statisticsUtils.monthGraphBarModel(28800, "2026-12-01", "2026-12-21", 43200).animation, "achievement-awakened");
+  assert.equal(statisticsUtils.monthGraphBarModel(0, "2026-12-22", "2026-12-21", 43200).animation, "");
+});
+
 test("week ordering and previous/current/next week navigation are Monday based", () => {
   assert.deepEqual(statisticsUtils.weekDates("2026-12-06"), [
     "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06",
@@ -161,9 +176,9 @@ test("future days are distinct and only a current eight-hour day animates", () =
   const today = statisticsUtils.makeBarModel(28800, "2026-12-05", "2026-12-05", 28800);
   const old = statisticsUtils.makeBarModel(28800, "2026-12-04", "2026-12-05", 28800);
   const future = statisticsUtils.makeBarModel(0, "2026-12-06", "2026-12-05", 28800);
-  assert.equal(today.animation, "achievement-today");
+  assert.equal(today.animation, "achievement-awakened");
+  assert.equal(old.animation, "achievement-awakened");
   assert.equal(old.level, "achievement");
-  assert.equal(old.animation, "");
   assert.equal(today.level, "achievement");
   assert.equal(future.future, true);
   assert.equal(future.label, "Upcoming");
@@ -229,7 +244,7 @@ test("monthly bar model preserves future styling, thresholds and current-day ani
   const futureBar = statisticsUtils.monthGraphBarModel(0, "2026-12-06", date, 36000);
   assert.equal(todayBar.level, "achievement");
   assert.equal(todayBar.heightPercent, 80);
-  assert.equal(todayBar.animation, "achievement-today");
+  assert.equal(todayBar.animation, "achievement-awakened");
   assert.equal(statisticsUtils.monthGraphBarModel(17999, date, date, 36000).level, "medium");
   assert.equal(statisticsUtils.monthGraphBarModel(18000, date, date, 36000).level, "high");
   assert.equal(futureBar.future, true);
@@ -265,8 +280,8 @@ test("monthly graph refresh leaves heatmap rendering and date selection intact",
 test("animation preview samples map to existing bar states without API data", () => {
   assert.equal(statisticsUtils.level(7200), "low");
   assert.equal(statisticsUtils.animationClass(21600, "2026-12-05", "2026-12-05"), "subtle-achievement");
-  assert.equal(statisticsUtils.animationClass(28800, "2026-12-05", "2026-12-05"), "achievement-today");
-  assert.equal(statisticsUtils.animationClass(28800, "2026-12-04", "2026-12-05"), "");
+  assert.equal(statisticsUtils.animationClass(28800, "2026-12-05", "2026-12-05"), "achievement-awakened");
+  assert.equal(statisticsUtils.animationClass(28800, "2026-12-04", "2026-12-05"), "achievement-awakened");
 });
 
 test("animation preview is opt-in markup and reduced motion disables CSS animation", async () => {
@@ -283,6 +298,8 @@ test("animation preview is opt-in markup and reduced motion disables CSS animati
   assert.match(html, /id="heatmap-chart"/);
   assert.match(statistics, /config\.development === true/);
   assert.match(statistics, /SAMPLE \/ DEMO/);
+  assert.match(statistics, /const model = utils\.makeBarModel\(sample\.seconds, previewDate, previewDate, sample\.seconds\)/);
+  assert.match(statistics, /model\.animation \? ` \$\{model\.animation\}` : ""/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /\.preview-reduced \.study-bar::before, \.preview-reduced \.study-bar::after \{ animation: none !important; \}/);
 });
@@ -290,8 +307,10 @@ test("animation preview is opt-in markup and reduced motion disables CSS animati
 test("8-hour achievement CSS uses upward horizontal strips and no orbital paths", async () => {
   const css = await readFile(new URL("../css/statistics.css", import.meta.url), "utf8");
   assert.match(css, /\.study-bar\.level-achievement \{ background: #003b25/);
-  assert.match(css, /\.study-bar\.level-achievement\.achievement-today:not\(\.level-future\)::before[^}]*repeating-linear-gradient\(to bottom/);
-  assert.match(css, /\.study-bar\.level-achievement\.achievement-today:not\(\.level-future\)::after[^}]*animation: awakened-rise/);
+  assert.match(css, /\.study-bar\.level-achievement\.achievement-awakened:not\(\.level-future\)[^}]*border: 2px solid #168cff/);
+  assert.match(css, /\.study-bar\.level-achievement\.achievement-awakened:not\(\.level-future\)[^}]*0 0 30px 8px rgba\(0, 106, 255, \.32\)/);
+  assert.match(css, /\.study-bar\.level-achievement\.achievement-awakened:not\(\.level-future\)::before[^}]*repeating-linear-gradient\(to bottom/);
+  assert.match(css, /\.study-bar\.level-achievement\.achievement-awakened:not\(\.level-future\)::after[^}]*animation: awakened-rise/);
   assert.match(css, /@keyframes awakened-rise \{ from \{ transform: translateY\(100%\); \} to \{ transform: translateY\(-100%\); \} \}/);
   assert.doesNotMatch(css, /awakened-orbit|repeating-conic-gradient/);
 });
